@@ -22,7 +22,7 @@ on pull requests without blocking a merge.
 | `offline-integration` (3 shards; PR, main, nightly, manual) | `GRAPHRAG_MIGRATION_CONFLICT_PROBE=1 cargo test --workspace --locked`, then `python3 scripts/validate-daily-workflow.py --binary target/debug/graphrag --offline` | Full unit tests, offline integration, graph replay/scale assertions, and the combined daily workflow with deterministic doubles |
 | `persistent-round-trip` | commands shown in `.github/workflows/rust-ci.yml` | Fresh/upgrade migrations, source idempotency, resilient processing, and portable round trips |
 | `retrieval-regression` | `python3 scripts/run-exact-rust-test.py --package graphrag-cli --bin graphrag --test-name eval::tests::committed_retrieval_fixture_matches_versioned_baseline --nocapture` | Committed retrieval fixture baseline |
-| `dependency-audit` (weekly/manual) | `scripts/check-audit-exemptions.sh && cargo audit` | Weekly RustSec scan plus reachability checks for scoped exemptions |
+| `native-audit-tree` + `dependency-audit` (weekly/manual) | On each release host: `scripts/check-audit-exemptions.sh collect "$target" > "$target.tree"`; gather the files, then run `scripts/check-audit-exemptions.sh check "$tree_dir" && cargo audit` | Native reachability checks followed by one RustSec scan |
 
 Each build lane has its own Cargo cache key (`check-v1` shared by clippy and
 MSRV, then `nextest-v1` shared by the three unit/offline shards and saved by
@@ -222,14 +222,15 @@ One temporary exemption is reachable and tracked for removal:
   never calls `reblessive`; it runs only inside SurrealDB's own executor, and the
   advisory describes no trigger through ordinary queries. The only fix is
   SurrealDB 4.0.0, which removes the crate. The upgrade is tracked in #246.
-  The exemption script fails once `reblessive` 0.4 leaves the native dependency
-  graph, so the exemption is removed with that upgrade.
+  Remove the shared exemption only once `reblessive` 0.4 is absent from **all**
+  native release graphs. If any one still uses it, the exemption is not stale.
 
-Before `cargo audit`, CI runs `scripts/check-audit-exemptions.sh` against all
-native release targets: x86-64 Linux and both Apple Silicon and Intel macOS.
-The job fails if dependency resolution fails or a guarded package becomes reachable,
-forcing the exemption to be removed or reassessed instead of silently masking
-a production dependency. Revisit these exemptions whenever `surrealdb`,
+Before `cargo audit`, each release runner (x86-64 Linux, Apple Silicon macOS,
+Intel macOS) resolves its own locked workspace tree, including build dependencies
+and proc macros. The collector checks the Rust host triple: `--target` from a
+Linux host is not a substitute for a native macOS build graph. One job checks
+the three artifacts from that workflow run. A failed resolution, missing or
+mislabeled tree, or reachable guarded package prevents the audit from passing. Revisit these exemptions whenever `surrealdb`,
 `surrealdb-types`, `rust_decimal`, `jsonwebtoken`, or its RustCrypto backend
 changes. Remove the crypto-bigint exemption once upstream adopts a fixed
 compatible stack; do not enable that backend on native builds without
