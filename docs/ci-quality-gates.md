@@ -22,7 +22,7 @@ on pull requests without blocking a merge.
 | `offline-integration` (3 shards; PR, main, nightly, manual) | `GRAPHRAG_MIGRATION_CONFLICT_PROBE=1 cargo test --workspace --locked`, then `python3 scripts/validate-daily-workflow.py --binary target/debug/graphrag --offline` | Full unit tests, offline integration, graph replay/scale assertions, and the combined daily workflow with deterministic doubles |
 | `persistent-round-trip` | commands shown in `.github/workflows/rust-ci.yml` | Fresh/upgrade migrations, source idempotency, resilient processing, and portable round trips |
 | `retrieval-regression` | `python3 scripts/run-exact-rust-test.py --package graphrag-cli --bin graphrag --test-name eval::tests::committed_retrieval_fixture_matches_versioned_baseline --nocapture` | Committed retrieval fixture baseline |
-| `dependency-audit` (weekly/manual) | `scripts/check-audit-exemptions.sh && cargo audit` | Weekly RustSec scan plus reachability checks for scoped exemptions |
+| `native-audit-tree` + `dependency-audit` (weekly/manual) | On each release host: `scripts/check-audit-exemptions.sh collect "$target" > "$target.tree"`; gather the files, then run `scripts/check-audit-exemptions.sh check "$tree_dir" && cargo audit` | Native reachability checks followed by one RustSec scan |
 
 Each build lane has its own Cargo cache key (`check-v1` shared by clippy and
 MSRV, then `nextest-v1` shared by the three unit/offline shards and saved by
@@ -190,9 +190,8 @@ main has saved the new keys, PR runs on these lanes are cold.
 
 ## Audit exemption policy
 
-`.cargo/audit.toml` contains three narrowly scoped advisory exemptions that are
-present in `Cargo.lock` but unreachable from the supported native dependency
-graph:
+The following advisories in `.cargo/audit.toml` apply to packages present in
+`Cargo.lock` but absent from the supported native dependency graphs:
 
 - `RUSTSEC-2026-0235`: `rkyv` is an optional `rust_decimal` dependency, and the
   archive feature is not enabled.
@@ -207,6 +206,13 @@ graph:
   still require `jsonwebtoken` 10; even `jsonwebtoken` 11.1.0 still uses
   `p256`/`p384` 0.13. A forced major-version override is not a valid fix.
   This exemption does not qualify WebAssembly builds as secure.
+- [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html):
+  SurrealDB 3.3.5 selects `jsonwebtoken` 10's RustCrypto backend only for
+  WebAssembly. Its `ed25519-dalek` 2.2.0 requires `curve25519-dalek` 4.x,
+  so the lockfile cannot take the patched 5.1.0. Native targets use AWS-LC
+  instead. CI fails if **any** `curve25519-dalek` version enters a native
+  release graph. Remove the exemption when the chain disappears or can resolve
+  a patched version; reassess before shipping WebAssembly.
 
 One temporary exemption is reachable and tracked for removal:
 
@@ -216,13 +222,15 @@ One temporary exemption is reachable and tracked for removal:
   never calls `reblessive`; it runs only inside SurrealDB's own executor, and the
   advisory describes no trigger through ordinary queries. The only fix is
   SurrealDB 4.0.0, which removes the crate. The upgrade is tracked in #246.
-  The exemption script fails once `reblessive` 0.4 leaves the native dependency
-  graph, so the exemption is removed with that upgrade.
+  Remove the shared exemption only once `reblessive` 0.4 is absent from **all**
+  native release graphs. If any one still uses it, the exemption is not stale.
 
-Before `cargo audit`, CI runs `scripts/check-audit-exemptions.sh` against the
-native Linux target. The job fails if either exempted crate becomes reachable,
-forcing the exemption to be removed or reassessed instead of silently masking
-a production dependency. Revisit these exemptions whenever `surrealdb`,
+Before `cargo audit`, each release runner (x86-64 Linux, Apple Silicon macOS,
+Intel macOS) resolves its own locked workspace tree, including build dependencies
+and proc macros. The collector checks the Rust host triple: `--target` from a
+Linux host is not a substitute for a native macOS build graph. One job checks
+the three artifacts from that workflow run. A failed resolution, missing or
+mislabeled tree, or reachable guarded package prevents the audit from passing. Revisit these exemptions whenever `surrealdb`,
 `surrealdb-types`, `rust_decimal`, `jsonwebtoken`, or its RustCrypto backend
 changes. Remove the crypto-bigint exemption once upstream adopts a fixed
 compatible stack; do not enable that backend on native builds without
