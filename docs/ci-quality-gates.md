@@ -193,8 +193,6 @@ main has saved the new keys, PR runs on these lanes are cold.
 The following advisories in `.cargo/audit.toml` apply to packages present in
 `Cargo.lock` but absent from the supported native dependency graphs:
 
-- `RUSTSEC-2026-0235`: `rkyv` is an optional `rust_decimal` dependency, and the
-  archive feature is not enabled.
 - `RUSTSEC-2023-0071`: `rsa` is selected by SurrealDB's WebAssembly
   `jsonwebtoken` path. Native builds select `aws-lc-rs`, and the advisory has no
   fixed `rsa` release.
@@ -231,7 +229,7 @@ and proc macros. The collector checks the Rust host triple: `--target` from a
 Linux host is not a substitute for a native macOS build graph. One job checks
 the three artifacts from that workflow run. A failed resolution, missing or
 mislabeled tree, or reachable guarded package prevents the audit from passing. Revisit these exemptions whenever `surrealdb`,
-`surrealdb-types`, `rust_decimal`, `jsonwebtoken`, or its RustCrypto backend
+`surrealdb-types`, `jsonwebtoken`, or its RustCrypto backend
 changes. Remove the crypto-bigint exemption once upstream adopts a fixed
 compatible stack; do not enable that backend on native builds without
 reassessing it.

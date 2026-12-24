@@ -30,8 +30,7 @@ tempfile.workspace = true
 reqwest.workspace = true
 uuid.workspace = true
 rmcp.workspace = true
-reqwest-mcp.workspace = true
-rustyline = { version = "18.0.1", default-features = false }
+rustyline = { version = "19.0.0", default-features = false }
 libc.workspace = true
 
 [dev-dependencies]

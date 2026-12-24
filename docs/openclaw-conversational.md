@@ -174,8 +174,8 @@ in place of the empty example array:
 ```
 
 Legacy `2025-11-25` clients retain their normal handshake and catalog. rmcp
-removes the modern `resultType` discriminator for those peers while retaining
-the additive cache hints; the authorized tool schemas remain identical.
+removes the modern `resultType` discriminator and (since 3.12) the cache hints
+for those peers; the authorized tool schemas remain identical.
 
 ## Search and inspect from a normal conversation
 

@@ -71,8 +71,8 @@ class AuditExemptionTests(unittest.TestCase):
 
     def test_reachable_exemptions_fail_on_each_target(self):
         for target in RELEASE_TARGETS:
-            for crate, version in (("curve25519-dalek", "4.1.3"), ("rkyv", "0.7.46"),
-                                   ("rsa", "0.5.5"), ("crypto-bigint", "0.5.5")):
+            for crate, version in (("curve25519-dalek", "4.1.3"), ("rsa", "0.5.5"),
+                                   ("crypto-bigint", "0.5.5")):
                 with self.subTest(target=target, crate=crate):
                     trees = {t: tree(t, REBLESSIVE) for t in RELEASE_TARGETS}
                     trees[target] = tree(target, REBLESSIVE, f"{crate} v{version} (*)")
@@ -83,7 +83,7 @@ class AuditExemptionTests(unittest.TestCase):
     def test_mixed_reblessive_presence_keeps_shared_exemption(self):
         for remaining in RELEASE_TARGETS:
             with self.subTest(remaining=remaining):
-                trees = {t: tree(t, "reblessive v0.40.0", "rkyv v0.8.18", "curve25519-dalek-derive v0.1.1")
+                trees = {t: tree(t, "reblessive v0.40.0", "curve25519-dalek-derive v0.1.1")
                          for t in RELEASE_TARGETS}
                 trees[remaining] += REBLESSIVE + "\n"
                 result = self.check(trees)

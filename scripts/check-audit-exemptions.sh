@@ -30,11 +30,10 @@ for target in x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-darwin;
         exit 1
     fi
 
-    # rkyv 0.8 is not affected by RUSTSEC-2026-0235. Match package names (not
-    # -derive siblings) including deduplicated entries ending in ' (*)'.
-    for crate in rkyv rsa crypto-bigint curve25519-dalek; do
+    # Match package names (not -derive siblings) including deduplicated entries
+    # ending in ' (*)'.
+    for crate in rsa crypto-bigint curve25519-dalek; do
         pattern="^$crate v"
-        if [[ "$crate" == rkyv ]]; then pattern+='0[.]7[.]'; fi
         if grep -Eq "$pattern" <<<"$tree"; then
             echo "audit exemption is no longer safe: $crate is active for $target" >&2
             exit 1
