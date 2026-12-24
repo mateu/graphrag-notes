@@ -1,13 +1,13 @@
-//! Deterministic wait for an embedded RocksDB store to be fully closed.
+//! Deterministic wait for an embedded store to be fully closed.
 //!
 //! Dropping the last [`DbConnection`](crate::DbConnection) only closes
 //! SurrealDB's session channel. A detached engine task then flushes the WAL and
-//! memtables, drains compactions and finally drops RocksDB, which releases
+//! memtables, drains compactions and finally drops the storage engine, which releases
 //! `<path>/LOCK` as its last write-side step. Until that happens the store is
 //! still being written.
 //!
 //! The lock does not protect a store against a second engine *in the same
-//! process* once its directory is renamed: RocksDB's same-process check is
+//! process* once its directory is renamed: the engine's same-process check (seen with RocksDB) is
 //! keyed by the lock file's path string, and POSIX `fcntl` locks never conflict
 //! within one process. Renaming a staged store into place (or reopening it
 //! under another path) while the old engine is still shutting down therefore
@@ -24,7 +24,7 @@ use crate::{DbError, Result};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
-/// Wait until this process no longer holds the embedded RocksDB store at
+/// Wait until this process no longer holds the embedded store at
 /// `path` open, or fail after `timeout`.
 ///
 /// Returns immediately when the store has no lock file. The check observes
@@ -137,7 +137,7 @@ mod tests {
         assert!(!process_holds_open(&lock).unwrap());
     }
 
-    #[cfg(feature = "rocksdb")]
+    #[cfg(feature = "persistent")]
     #[tokio::test]
     async fn dropped_engine_releases_its_store_before_wait_returns() {
         let temp = tempfile::tempdir().unwrap();
@@ -151,7 +151,7 @@ mod tests {
         wait_for_persistent_release(&path, Duration::from_secs(30))
             .await
             .unwrap();
-        // The same-process RocksDB lock is free, so reopening cannot be busy.
+        // The same-process lock is free, so reopening cannot be busy.
         let reopened = crate::init_persistent(&path).await.unwrap();
         drop(reopened);
         wait_for_persistent_release(&path, Duration::from_secs(30))

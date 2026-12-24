@@ -338,6 +338,14 @@ def requires_feature_proof(version: str) -> bool:
         match[4] is None or match[4] not in {"rc.1", "rc.2", "rc.3", "rc.4"}))
 
 
+# Engine features enabled transitively by the surrealdb 4.1.5 SDK.
+SURREALDB_CORE_FEATURES = [
+    "api", "cjk-tokenizer", "collate", "crypto-digest", "crypto-password", "egraph", "encoding",
+    "files", "fulltext", "geo", "html-sanitize", "kv-mem", "kv-surrealkv", "maintenance-tasks",
+    "observability", "regex-unicode", "scram", "search", "text-diff", "url", "vector-index",
+]
+
+
 def validate_feature_proof(proof: dict, target: str, version: str, binary_hash: str) -> None:
     """Validate public feature facts without trusting a requested feature flag."""
     require(isinstance(proof, dict) and set(proof) == {
@@ -352,10 +360,10 @@ def validate_feature_proof(proof: dict, target: str, version: str, binary_hash: 
             "compiler allocator differs from the supported target policy")
     expected = {
         "graphrag-cli": (version, []),
-        "graphrag-db": (version, ["default", "rocksdb"]),
-        "surrealdb": ("3.2.4", ["kv-mem", "kv-rocksdb"]),
-        "surrealdb-core": ("3.2.4", ["kv-mem", "kv-rocksdb"]),
-        "surrealdb-types": ("3.2.4", None),
+        "graphrag-db": (version, ["default", "persistent"]),
+        "surrealdb": ("4.1.5", ["kv-mem", "kv-surrealkv", "parse"]),
+        "surrealdb-core": ("4.1.5", SURREALDB_CORE_FEATURES),
+        "surrealdb-types": ("4.1.5", None),
     }
     packages = proof["packages"]
     require(isinstance(packages, dict) and set(packages) == set(expected),

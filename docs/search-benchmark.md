@@ -23,7 +23,7 @@ python3 scripts/benchmark-search.py \
 
 Use the existing private credential environment mechanism. The runner refuses
 plaintext remote HTTP, bearer values in arguments, proxies and redirects; HTTP
-loopback through an encrypted SSH tunnel is supported. It never opens RocksDB.
+loopback through an encrypted SSH tunnel is supported. It never opens the database.
 Protect raw queries, IDs, revisions and debug traces in owner-private directories.
 New reports are mode0600, directories mode0700, and existing reports are refused.
 The public summary uses only categories/policies, numeric counts/timings, static

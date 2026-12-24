@@ -1003,7 +1003,7 @@ pub(crate) async fn run() -> Result<()> {
         }
     }
 
-    // A persistent RocksDB database is exclusively owned by this process, so
+    // A persistent database is exclusively owned by this process, so
     // a second `graphrag jobs cancel` process cannot reliably attach while work
     // is active. Ctrl-C is the in-process control plane: it requests a safe
     // stop and the Librarian observes it between atomic item mutations.

@@ -2,7 +2,7 @@
 //!
 //! This format deliberately describes application records rather than a
 //! SurrealDB storage directory. It can therefore be verified before a fresh
-//! database is touched and remains independent of RocksDB's binary format.
+//! database is touched and remains independent of the engine's binary format.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

@@ -9,7 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-EXPECTED = "1.97.1"
+EXPECTED = "1.101.0"
 ROOT_MANIFEST = Path("Cargo.toml")
 
 

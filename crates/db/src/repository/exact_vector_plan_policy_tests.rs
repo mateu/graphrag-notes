@@ -20,15 +20,24 @@ fn exact_scan(plan: &serde_json::Value, table: &str, field: &str, k: usize) -> b
         && knn.len() == 1
         && knn[0]["attributes"]["field"] == field
         && knn[0]["attributes"]["distance"] == "Cosine"
-        && knn[0]["attributes"]["dimension"] == "1024"
+        // SurrealDB 4 binds the query vector, and its dimension, at execution.
+        && matches!(
+            knn[0]["attributes"]["dimension"].as_str(),
+            Some("1024" | "deferred")
+        )
         && knn[0]["attributes"]["k"]
             .as_str()
             .and_then(|s| s.parse::<usize>().ok())
             == Some(k)
+        // Eligibility must be filtered below the top-k, never after it.
         && knn[0]["children"].as_array().is_some_and(|children| {
             children.len() == 1
-                && children[0]["operator"] == "TableScan"
-                && children[0]["attributes"]["table"] == table
+                && children[0]["operator"] == "Filter"
+                && children[0]["children"].as_array().is_some_and(|scan| {
+                    scan.len() == 1
+                        && scan[0]["operator"] == "TableScan"
+                        && scan[0]["attributes"]["table"] == table
+                })
         })
         && !ops.iter().any(|op| {
             matches!(

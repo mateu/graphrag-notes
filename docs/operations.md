@@ -3,7 +3,10 @@
 Start with [getting started](getting-started.md) for a new installation. These
 runbooks cover existing data, backup/recovery, model changes, and diagnostics.
 
-## SurrealDB 2.x → 3.x migration (embedded RocksDB)
+To move a SurrealDB 3 (RocksDB) store to SurrealDB 4, see
+[SurrealDB 4 upgrade](surrealdb-4-upgrade.md).
+
+## Historical: SurrealDB 2.x → 3.x migration (embedded RocksDB)
 
 If you already have a persistent v2 database, do **not** point the v3 app at it directly. The safe path is:
 
@@ -100,7 +103,7 @@ graphrag import-data /safe/notes.jsonl --db-path /tmp/graphrag-import
 Restore stages a sibling database, applies the current application migrations,
 loads and validates the logical records, and only then renames the staged DB
 into the requested target. It never overwrites an existing directory. A locked
-or otherwise inaccessible directory is reported by the underlying RocksDB
+or otherwise inaccessible directory is reported by the underlying database
 open, leaving the requested target untouched.
 
 Embeddings and inference caches are excluded by default. `--include-embeddings`
@@ -447,7 +450,7 @@ changing an existing index.
 
 | Doctor diagnostic | Corrective action |
 | --- | --- |
-| `database_open`: RocksDB lock | Stop the other GraphRAG process using the reported database path, then retry. |
+| `database_open`: lock held | Stop the other GraphRAG process using the reported database path, then retry. |
 | `application_schema` or `schema_objects` failed | Use a binary that supports the database or run one normal GraphRAG command to apply pending migrations; never edit migration rows manually. |
 | `embedding_metadata` missing | Start a healthy embeddings provider, then run an ingestion or vector-search command to initialize the empty corpus metadata. |
 | `embedding compatibility check failed` | Keep the prior embedding provider/model, or rebuild explicitly with `graphrag reindex --all` using the compatible 1024-dimension model. |

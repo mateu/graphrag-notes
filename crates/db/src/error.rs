@@ -10,6 +10,9 @@ pub enum DbError {
     #[error("Database is already in use: {0}. Exit the owning terminal workspace or wait for the current GraphRAG command to finish, then retry. Embedded storage allows one owning process.")]
     DatabaseBusy(String),
 
+    #[error("Database {0} was written by an older GraphRAG build (SurrealDB 3, RocksDB). Rerun once with GRAPHRAG_UPGRADE_STORE=1 to convert it. The original is first copied to a sibling .surrealdb-3-backup directory, because older builds cannot open the converted store. See docs/surrealdb-4-upgrade.md.")]
+    LegacyStore(String),
+
     #[error("Record not found: {0} with id {1}")]
     NotFound(String, String),
 

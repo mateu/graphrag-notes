@@ -1,6 +1,6 @@
 //! Application-managed database schema migrations.
 //!
-//! Migrations are additive and immutable. The embedded RocksDB engine prevents
+//! Migrations are additive and immutable. The embedded engine prevents
 //! multiple processes from opening the same database, while the async mutex
 //! below serializes initialization within one process.
 
@@ -490,7 +490,7 @@ pub mod test_support {
         }
         let db = DbConnection::new(Surreal::new::<Mem>(()).await?);
         let namespace = format!("graphrag_fixture_{}", Uuid::new_v4().simple());
-        db.use_ns(namespace).use_db("notes").await?;
+        crate::select_database(&db, &namespace, "notes").await?;
         apply_migrations(&db, &MIGRATIONS[..prefix_len]).await?;
         Ok(db)
     }
@@ -549,7 +549,9 @@ mod tests {
 
     async fn raw_memory_db() -> DbConnection {
         let db = Surreal::new::<Mem>(()).await.unwrap();
-        db.use_ns("graphrag").use_db("notes").await.unwrap();
+        crate::select_database(&db, "graphrag", "notes")
+            .await
+            .unwrap();
         DbConnection::new(db)
     }
 

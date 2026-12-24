@@ -6,14 +6,16 @@ pub mod compatibility;
 pub mod error;
 pub mod fusion;
 pub mod migrations;
-#[cfg(feature = "rocksdb")]
+#[cfg(feature = "persistent")]
 mod release;
 pub mod repository;
 pub mod retrieval_usage;
 pub mod schema;
+#[cfg(feature = "persistent")]
+mod upgrade;
 
 pub use error::{DbError, Result};
-#[cfg(feature = "rocksdb")]
+#[cfg(feature = "persistent")]
 pub use release::wait_for_persistent_release;
 pub use repository::{
     parse_portable_record_id, parse_record_id, uploaded_processing_compatible,
@@ -33,15 +35,17 @@ pub use repository::{
 use std::collections::HashMap;
 use std::future::{Future, IntoFuture};
 use std::ops::Deref;
-#[cfg(feature = "rocksdb")]
+#[cfg(feature = "persistent")]
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
-#[cfg(feature = "rocksdb")]
-use surrealdb::engine::local::RocksDb;
+#[cfg(feature = "persistent")]
+use surrealdb::engine::local::SurrealKv;
 use surrealdb::engine::local::{Db, Mem};
 use surrealdb::method::IntoVariables;
+#[cfg(feature = "persistent")]
+use surrealdb::opt::{Config, SyncMode};
 use surrealdb::opt::{QueryResult, QueryStream};
 use surrealdb::types::SurrealValue;
 use surrealdb::Surreal;
@@ -510,8 +514,12 @@ impl Deref for DbConnection {
     }
 }
 
-/// Initialize database with RocksDB (persistent)
-#[cfg(feature = "rocksdb")]
+/// Set to `1` to convert a SurrealDB 3 store when it is opened.
+#[cfg(feature = "persistent")]
+pub const UPGRADE_STORE_ENV: &str = "GRAPHRAG_UPGRADE_STORE";
+
+/// Initialize database with SurrealKV (persistent)
+#[cfg(feature = "persistent")]
 pub async fn init_persistent(path: impl AsRef<Path>) -> Result<DbConnection> {
     let db = connect_persistent(path).await?;
     setup_database(&db).await?;
@@ -522,25 +530,59 @@ pub async fn init_persistent(path: impl AsRef<Path>) -> Result<DbConnection> {
 /// migrations.  Operational diagnostics use this so inspection cannot mutate
 /// a user's schema or data.  Opening an absent path is intentionally left to
 /// callers: `graphrag doctor` reports that state without creating a store.
-#[cfg(feature = "rocksdb")]
+#[cfg(feature = "persistent")]
 pub async fn connect_persistent(path: impl AsRef<Path>) -> Result<DbConnection> {
     let path = path.as_ref();
-    let client = Surreal::new::<RocksDb>(path).await.map_err(|error| {
-        let message = error.to_string().to_ascii_lowercase();
-        if message.contains("lock")
-            && (message.contains("resource temporarily unavailable")
-                || message.contains("lock hold by")
-                || message.contains("already held")
-                || message.contains("held by another"))
-        {
-            DbError::DatabaseBusy(path.display().to_string())
-        } else {
-            DbError::Surreal(error)
-        }
-    })?;
+    // Release builds keep SurrealKV's default of syncing every commit. Debug
+    // builds leave flushing to the OS: committed data still survives a process
+    // crash, and tests avoid ~100 full disk syncs for every fresh store.
+    let sync = if cfg!(debug_assertions) {
+        SyncMode::Never
+    } else {
+        SyncMode::Every
+    };
+    let upgrade = std::env::var(UPGRADE_STORE_ENV).is_ok_and(|value| value == "1");
+    if upgrade && upgrade::is_legacy_store(path) {
+        upgrade::back_up_legacy_store(path)?;
+    }
+    let config = Config::new().datastore_option("experimental_upgrade_from_3x", upgrade);
+    let client = Surreal::new::<SurrealKv>((path, config))
+        .sync(sync)
+        .await
+        .map_err(|error| {
+            let message = error.to_string().to_ascii_lowercase();
+            if message.contains("already locked by another") {
+                DbError::DatabaseBusy(path.display().to_string())
+            } else if message.contains("written by surrealdb 3.x") {
+                DbError::LegacyStore(path.display().to_string())
+            } else {
+                DbError::Surreal(error)
+            }
+        })?;
     let db = DbConnection::new(client);
-    db.use_ns("graphrag").use_db("notes").await?;
+    select_database(&db, "graphrag", "notes").await?;
     Ok(db)
+}
+
+/// Select a database, creating it at SurrealDB compatibility level 3.
+///
+/// Stores upgraded from SurrealDB 3 stay at level 3. Creating new ones there too
+/// gives every store the same rules, and keeps the immutable, checksummed
+/// migrations valid: level 4 rejects their `DEFINE FIELD`s on populated tables.
+pub(crate) async fn select_database(
+    db: &Surreal<Db>,
+    namespace: &str,
+    database: &str,
+) -> Result<()> {
+    db.use_ns(namespace).await?;
+    db.query(format!(
+        "DEFINE NAMESPACE IF NOT EXISTS `{namespace}`; \
+             DEFINE DATABASE IF NOT EXISTS `{database}` COMPATIBILITY 3;"
+    ))
+    .await?
+    .check()?;
+    db.use_ns(namespace).use_db(database).await?;
+    Ok(())
 }
 
 /// Initialize database in-memory (for testing)
@@ -562,7 +604,7 @@ async fn setup_database(db: &DbConnection) -> Result<()> {
 }
 
 async fn setup_database_at(db: &DbConnection, namespace: &str, database: &str) -> Result<()> {
-    db.use_ns(namespace).use_db(database).await?;
+    select_database(db, namespace, database).await?;
     schema::initialize_schema(db).await?;
     Ok(())
 }
@@ -724,7 +766,7 @@ mod tests {
             .is_none());
     }
 
-    #[cfg(feature = "rocksdb")]
+    #[cfg(feature = "persistent")]
     #[tokio::test]
     async fn persistent_database_keeps_schema_version_after_reopen() {
         let temporary_directory = tempfile::tempdir().unwrap();
@@ -734,7 +776,7 @@ mod tests {
             migrations::current_version(&db).await.unwrap(),
             migrations::LATEST_SCHEMA_VERSION
         );
-        // The embedded engine owns the RocksDB lock through this client. Drop
+        // The embedded engine owns the database lock through this client. Drop
         // it before attempting to reopen the same directory.
         drop(db);
 

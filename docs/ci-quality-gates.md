@@ -18,7 +18,7 @@ on pull requests without blocking a merge.
 | --- | --- | --- |
 | `format` | `bash scripts/test-install.sh`, `python3 scripts/test-release.py` and `python3 -m unittest discover -s scripts/tests -p 'test_*.py'`, then `cargo fmt --all -- --check` | Offline installer/setup and packaging behavior, compiled-input identity, and formatting drift |
 | `clippy` | `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Warnings and lint regressions |
-| `msrv` | `python3 scripts/check-workspace-rust-version.py`, then `cargo +1.97.1 check --workspace --locked` | Exact workspace declaration and Rust 1.97.1 MSRV |
+| `msrv` | `python3 scripts/check-workspace-rust-version.py`, then `cargo +1.101.0 check --workspace --locked` | Exact workspace declaration and Rust 1.101.0 MSRV |
 | `offline-integration` (3 shards; PR, main, nightly, manual) | `GRAPHRAG_MIGRATION_CONFLICT_PROBE=1 cargo test --workspace --locked`, then `python3 scripts/validate-daily-workflow.py --binary target/debug/graphrag --offline` | Full unit tests, offline integration, graph replay/scale assertions, and the combined daily workflow with deterministic doubles |
 | `persistent-round-trip` | commands shown in `.github/workflows/rust-ci.yml` | Fresh/upgrade migrations, source idempotency, resilient processing, and portable round trips |
 | `retrieval-regression` | `python3 scripts/run-exact-rust-test.py --package graphrag-cli --bin graphrag --test-name eval::tests::committed_retrieval_fixture_matches_versioned_baseline --nocapture` | Committed retrieval fixture baseline |
@@ -205,23 +205,12 @@ The following advisories in `.cargo/audit.toml` apply to packages present in
   `p256`/`p384` 0.13. A forced major-version override is not a valid fix.
   This exemption does not qualify WebAssembly builds as secure.
 - [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html):
-  SurrealDB 3.3.5 selects `jsonwebtoken` 10's RustCrypto backend only for
+  SurrealDB 4.1.5 selects `jsonwebtoken` 10's RustCrypto backend only for
   WebAssembly. Its `ed25519-dalek` 2.2.0 requires `curve25519-dalek` 4.x,
   so the lockfile cannot take the patched 5.1.0. Native targets use AWS-LC
   instead. CI fails if **any** `curve25519-dalek` version enters a native
   release graph. Remove the exemption when the chain disappears or can resolve
   a patched version; reassess before shipping WebAssembly.
-
-One temporary exemption is reachable and tracked for removal:
-
-- `RUSTSEC-2026-0454`: `reblessive` 0.4.3, which `surrealdb-core` 3.3.5 uses to
-  run every SurrealQL statement, declares `Send`/`Sync` unsoundly. Safe code that
-  drives `reblessive` directly can race or double-free its task stack. graphrag
-  never calls `reblessive`; it runs only inside SurrealDB's own executor, and the
-  advisory describes no trigger through ordinary queries. The only fix is
-  SurrealDB 4.0.0, which removes the crate. The upgrade is tracked in #246.
-  Remove the shared exemption only once `reblessive` 0.4 is absent from **all**
-  native release graphs. If any one still uses it, the exemption is not stale.
 
 Before `cargo audit`, each release runner (x86-64 Linux, Apple Silicon macOS,
 Intel macOS) resolves its own locked workspace tree, including build dependencies

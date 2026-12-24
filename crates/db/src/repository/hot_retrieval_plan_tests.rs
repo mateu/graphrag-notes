@@ -153,7 +153,7 @@ async fn indexed_hot_retrieval_statements_keep_their_access_paths() {
             );
             assert!(mention_plan_operators(&plan)
                 .iter()
-                .any(|op| op["operator"] == "SourceExpr"));
+                .any(|op| op["operator"] == "Values"));
             assert_eq!(plan["total_rows"], 1);
         }
         assert!(no_table_scan(&plan), "{plan}");

@@ -218,7 +218,7 @@ fn plan(
         shell_quote(&config_path.to_string_lossy()),
     );
     let mut prerequisites = vec![
-        "The release binary needs no Rust toolchain; source builds need Rust 1.97.1+, a C/C++ toolchain, CMake, libclang, pkg-config and OpenSSL development files.".into(),
+        "The release binary needs no Rust toolchain; source builds need Rust 1.101.0+, a C/C++ toolchain, CMake, libclang, pkg-config and OpenSSL development files.".into(),
         "Inference models are installed explicitly; setup never installs software or models.".into(),
     ];
     if config.inference.embedding_provider == "ollama"

@@ -1,7 +1,7 @@
 //! Portable logical backup creation, verification, and fresh-target restore.
 //!
 //! Archives are a manifest plus a streaming JSONL payload. They intentionally
-//! contain application records, never a copied live RocksDB directory.
+//! contain application records, never a copied live database directory.
 
 use anyhow::{bail, Context, Result};
 use graphrag_core::{PortableBackupManifest, PortableEmbeddingIdentity, PortableRecord};
@@ -19,8 +19,7 @@ use std::{
 const MANIFEST_FILE: &str = "manifest.json";
 const RECORDS_FILE: &str = "records.jsonl";
 const EXPORT_PAGE_SIZE: usize = 256;
-/// Upper bound for the staged engine's shutdown before activation. RocksDB's
-/// own post-flush compaction drain is bounded at 30 seconds by default.
+/// Upper bound for the staged engine's shutdown before activation.
 const STAGED_RELEASE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -264,7 +263,7 @@ async fn restore_verified_payload(
         drop(repo);
         // Dropping the client only starts the engine's asynchronous shutdown,
         // which still flushes memtables into the staging directory. Renaming
-        // it before RocksDB has closed lets a same-process reopen of the
+        // it before the engine has closed lets a same-process reopen of the
         // target run a second engine on the same files (the path-keyed lock
         // no longer matches), corrupting SSTs. A fixed 50 ms grace period was
         // not enough on loaded CI runners.

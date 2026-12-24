@@ -561,7 +561,7 @@ async fn thin_lexical_storage_diagnostic() {
         std::env::var("GRAPHRAG_FTS_DIAGNOSTIC_BACKEND").unwrap_or_else(|_| "memory".into());
     let db = match backend.as_str() {
         "memory" => init_memory().await.unwrap(),
-        #[cfg(feature = "rocksdb")]
+        #[cfg(feature = "persistent")]
         "rocksdb" => {
             let path = std::env::var("GRAPHRAG_FTS_DIAGNOSTIC_PATH")
                 .expect("owned absent RocksDB diagnostic path required");

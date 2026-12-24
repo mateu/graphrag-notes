@@ -5,8 +5,8 @@ edition = "2021"
 rust-version.workspace = true
 
 [features]
-default = ["rocksdb"]
-rocksdb = ["surrealdb/kv-rocksdb"]
+default = ["persistent"]
+persistent = ["surrealdb/kv-surrealkv"]
 # Shared historical-schema fixtures for this crate and downstream tests only.
 test-support = []
 

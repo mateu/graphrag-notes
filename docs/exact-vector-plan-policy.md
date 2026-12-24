@@ -1,5 +1,9 @@
 # Exact-vector access-path exception (#191)
 
+> Written against SurrealDB 3.3.5. SurrealDB 4 keeps the same exact scan, reports
+> eligibility as a `Filter` below `KnnTopK`, excludes malformed stored vectors and
+> rejects empty or non-finite query vectors.
+
 ## Decision and scope
 
 The no-full-table-iteration policy in [the hot statement inventory](hot-retrieval-plans.md)
