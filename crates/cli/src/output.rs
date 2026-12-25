@@ -153,6 +153,19 @@ fn write_jsonl_with_pipeline<T: Serialize>(
     Ok(())
 }
 
+/// Documented process outcomes. Command handlers return ordinary errors; the
+/// top-level runner maps them to these values as output coverage expands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum ExitCode {
+    Success = 0,
+    Validation = 2,
+    NotFound = 3,
+    Compatibility = 4,
+    PartialFailure = 5,
+    Internal = 1,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,17 +208,4 @@ mod tests {
         assert!(record["data"]["result"].is_null());
         assert_eq!(record["data"]["pipeline"], pipeline);
     }
-}
-
-/// Documented process outcomes. Command handlers return ordinary errors; the
-/// top-level runner maps them to these values as output coverage expands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum ExitCode {
-    Success = 0,
-    Validation = 2,
-    NotFound = 3,
-    Compatibility = 4,
-    PartialFailure = 5,
-    Internal = 1,
 }

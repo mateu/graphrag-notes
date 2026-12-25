@@ -33,6 +33,6 @@ async fn main() -> std::process::ExitCode {
         }
     };
     // Return through the runtime so embedded database workers are dropped
-    // before the process terminates, including their native RocksDB resources.
+    // before the process terminates, including their native database resources.
     std::process::ExitCode::from(exit_code as u8)
 }

@@ -98,7 +98,7 @@ pinned file remains an unresolved job failure until restored. `jobs resume`
 directs folder jobs to `sync --resume`. Ctrl-C requests a safe stop between
 files; resume uses the same durable file set. A process killed during a file
 can leave a running job; explicit `sync --resume` recovers it after acquiring
-the database. RocksDB allows one process to own a database at a time.
+the database. The embedded engine allows one process to own a database at a time.
 
 ## Missing files and explicit pruning
 
@@ -167,7 +167,7 @@ Successful sync, preview, and ordinary retained missing files exit **0**.
 Validation errors exit **2**, missing named records exit **3**, and failed
 files or cancellation exit **5** with `success=false` and useful per-file
 results. Sync is one-shot: filesystem watching and cross-computer file
-replication are deferred. No daemon keeps RocksDB open between runs.
+replication are deferred. No daemon keeps the database open between runs.
 
 See [folder sync validation](folder-sync-validation.md) for the offline checks
 and an isolated manual failure/recovery walkthrough.

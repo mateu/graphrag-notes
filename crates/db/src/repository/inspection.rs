@@ -1148,7 +1148,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "rocksdb")]
+    #[cfg(feature = "persistent")]
     #[tokio::test]
     async fn inspection_and_revision_survive_persistent_reopen() {
         const FIXTURE_ROOT: &str = "GRAPHRAG_INSPECTION_REOPEN_FIXTURE_ROOT";
@@ -1198,7 +1198,7 @@ mod tests {
             }
             return;
         }
-        // SurrealDB's process-wide datastore cache may retain RocksDB locks
+        // SurrealDB's process-wide datastore cache may retain database locks
         // after dropping a client/runtime. Process exit establishes a real
         // durable close; sleeping in the same process cannot guarantee one.
         let directory = tempfile::tempdir().unwrap();

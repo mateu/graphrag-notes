@@ -156,7 +156,7 @@ pub async fn run(
         checks.push(Check::warning(
             "database_path",
             "Using an ephemeral in-memory database",
-            "No persistent RocksDB directory or lock can be inspected.",
+            "No persistent database directory or lock can be inspected.",
         ));
         match init_memory().await {
             Ok(db) => {
@@ -176,7 +176,7 @@ pub async fn run(
                 Ok(db) => {
                     checks.push(Check::healthy(
                         "database_open",
-                        "RocksDB opened without a lock conflict",
+                        "Database opened without a lock conflict",
                     ));
                     inspect_database(&mut checks, &db).await;
                     diagnostic_db = Some(db);
@@ -191,7 +191,7 @@ pub async fn run(
 }
 
 /// First-run diagnostics deliberately omit the database, including read-only
-/// opens that would take a RocksDB lock. Provider probes never install models.
+/// opens that would take the database lock. Provider probes never install models.
 pub(crate) async fn run_setup(provider_config: &InferenceProviderConfig) -> DoctorReport {
     let mut checks = Vec::new();
     inspect_providers(&mut checks, provider_config, None, true).await;
@@ -240,7 +240,7 @@ fn lock_check(path: &Path, error: &str) -> Check {
     if is_lock {
         Check::failed(
             "database_open",
-            "RocksDB could not acquire the database lock",
+            "Database lock is held by another process",
             format!(
                 "{} is likely open in another GraphRAG process; stop that process and retry",
                 path.display()
@@ -249,7 +249,7 @@ fn lock_check(path: &Path, error: &str) -> Check {
     } else {
         Check::failed(
             "database_open",
-            "RocksDB could not be opened",
+            "Database could not be opened",
             format!("{}: {error}", path.display()),
         )
     }

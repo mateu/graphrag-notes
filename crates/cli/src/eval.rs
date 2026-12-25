@@ -275,9 +275,9 @@ pub fn evaluate_ranked_results_with_tokens(
     let relevant_total = relevance.len();
 
     let recall_at_k =
-        (!relevance.is_empty()).then(|| retrieved_relevant.len() as f64 / relevant_total as f64);
+        (!relevance.is_empty()).then_some(retrieved_relevant.len() as f64 / relevant_total as f64);
     let precision_at_k =
-        (!relevance.is_empty() && k > 0).then(|| retrieved_relevant.len() as f64 / k as f64);
+        (!relevance.is_empty() && k > 0).then_some(retrieved_relevant.len() as f64 / k as f64);
     let reciprocal_rank = (!relevance.is_empty()).then(|| {
         ranked_ids
             .iter()

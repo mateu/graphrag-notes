@@ -180,10 +180,10 @@ async fn collect(cli: &Cli, server: &str) -> Report {
             return report;
         }
     };
-    let Ok(http) = reqwest_mcp::Client::builder()
+    let Ok(http) = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(8))
-        .redirect(reqwest_mcp::redirect::Policy::none())
+        .redirect(reqwest::redirect::Policy::none())
         .build()
     else {
         return report;

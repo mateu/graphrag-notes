@@ -21,7 +21,7 @@ impl Repository {
     }
 
     /// Recover a folder worker abandoned by a killed process. The persistent
-    /// RocksDB handle provides process ownership; other job kinds retain their
+    /// database handle provides process ownership; other job kinds retain their
     /// existing resume transitions.
     pub async fn resume_folder_sync_job(&self, id: &RecordId) -> Result<ProcessingJob> {
         let job: Option<ProcessingJob> = self.db.query(

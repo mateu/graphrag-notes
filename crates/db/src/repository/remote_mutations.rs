@@ -309,7 +309,7 @@ impl Repository {
                 if let Some(new_entities) = replacement_entities {
                     entities = new_entities;
                     sql.push_str(super::notes::replacement_entities_transaction());
-                    sql.push_str("DELETE mentions WHERE in=$target; ");
+                    sql.push_str("DELETE (SELECT VALUE id FROM mentions WHERE in=$target); ");
                     sql.push_str(&super::notes::replacement_mentions_transaction("$target"));
                 }
                 sql.push_str("UPDATE $target SET content=$replacement.content,title=$replacement.title,tags=$replacement.tags,embedding=$replacement_embedding,search_content=$replacement.search_content,updated_at=$replacement.updated_at; ");
@@ -322,7 +322,7 @@ impl Repository {
                     return Err(conflict());
                 }
                 target = expected.id.clone().ok_or_else(conflict)?;
-                effects = format!("{} UPDATE proposed_edge SET status='superseded',superseded_at=time::now(),supersession_reason='proposal endpoint removed by remote note deletion',resulting_edge_id=NONE,updated_at=time::now() WHERE status IN ['pending','accepting','accepted'] AND (in=$target OR out=$target); DELETE supports WHERE in=$target OR out=$target; DELETE contradicts WHERE in=$target OR out=$target; DELETE derived_from WHERE in=$target OR out=$target; DELETE related_to WHERE in=$target OR out=$target; DELETE mentions WHERE in=$target; DELETE note_from_message WHERE in=$target; DELETE note_from_conversation WHERE in=$target; DELETE $target; ",super::notes::editor_snapshot_guard(true));
+                effects = format!("{} UPDATE proposed_edge SET status='superseded',superseded_at=time::now(),supersession_reason='proposal endpoint removed by remote note deletion',resulting_edge_id=NONE,updated_at=time::now() WHERE status IN ['pending','accepting','accepted'] AND (in=$target OR out=$target); DELETE supports WHERE in=$target OR out=$target; DELETE contradicts WHERE in=$target OR out=$target; DELETE derived_from WHERE in=$target OR out=$target; DELETE related_to WHERE in=$target OR out=$target; DELETE (SELECT VALUE id FROM mentions WHERE in=$target); DELETE note_from_message WHERE in=$target; DELETE note_from_conversation WHERE in=$target; DELETE $target; ",super::notes::editor_snapshot_guard(true));
                 expected_note = Some(*expected);
             }
             RemoteMutationEffect::Decision {
@@ -573,13 +573,13 @@ fn source_retirement_sql() -> &'static str {
             resulting_edge_id=NONE,updated_at=time::now()
             WHERE status IN ['pending','accepting','accepted']
             AND (in=$owned_note OR out=$owned_note);
-        DELETE supports WHERE in=$owned_note OR out=$owned_note;
-        DELETE contradicts WHERE in=$owned_note OR out=$owned_note;
-        DELETE derived_from WHERE in=$owned_note OR out=$owned_note;
-        DELETE related_to WHERE in=$owned_note OR out=$owned_note;
-        DELETE mentions WHERE in=$owned_note;
-        DELETE note_from_message WHERE in=$owned_note;
-        DELETE note_from_conversation WHERE in=$owned_note;
+        DELETE (SELECT VALUE id FROM supports WHERE in=$owned_note OR out=$owned_note);
+        DELETE (SELECT VALUE id FROM contradicts WHERE in=$owned_note OR out=$owned_note);
+        DELETE (SELECT VALUE id FROM derived_from WHERE in=$owned_note OR out=$owned_note);
+        DELETE (SELECT VALUE id FROM related_to WHERE in=$owned_note OR out=$owned_note);
+        DELETE (SELECT VALUE id FROM mentions WHERE in=$owned_note);
+        DELETE (SELECT VALUE id FROM note_from_message WHERE in=$owned_note);
+        DELETE (SELECT VALUE id FROM note_from_conversation WHERE in=$owned_note);
         DELETE $owned_note;
     };
     IF array::len((SELECT VALUE id FROM note WHERE source_id=$target LIMIT 1)) = 0 {

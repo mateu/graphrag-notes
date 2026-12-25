@@ -41,7 +41,7 @@ sessions remain useful for tests and ephemeral browsing; recoverable captures
 still require a persistent corpus.
 
 The optional service is the sole database owner. A remote adapter invokes
-the same operations without opening a client-side RocksDB store or requiring
+the same operations without opening a client-side database or requiring
 client-side inference. Service authentication, authorization, request identity,
 and transport negotiation belong to the MCP adapter rather than the local
 terminal interface. Remote capture commits its exact reply and note together;

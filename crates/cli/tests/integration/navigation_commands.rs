@@ -68,7 +68,7 @@ fn database_fixture_process() {
     let response_path = PathBuf::from(request["response_path"].as_str().unwrap());
     // SurrealDB keeps embedded stores in a process-scoped registry. Seeding
     // and mutations run in this child process, which exits and releases the
-    // RocksDB lock before any real CLI invocation in the parent test.
+    // database lock before any real CLI invocation in the parent test.
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

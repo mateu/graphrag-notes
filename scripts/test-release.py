@@ -34,8 +34,8 @@ class ReleaseTests(unittest.TestCase):
         self.tag = f"v{self.version}"
         (self.repo / "Cargo.toml").write_text(
             '[workspace]\nmembers = ["crates/cli", "crates/core"]\n'
-            '[workspace.package]\nversion = "0.1.0-rc.3"\nrust-version = "1.97.1"\n')
-        (self.repo / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.1"\n')
+            '[workspace.package]\nversion = "0.1.0-rc.3"\nrust-version = "1.101.0"\n')
+        (self.repo / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.101.0"\n')
         lock = 'version = 4\n'
         for name in ["cli", "core"]:
             member = self.repo / "crates" / name
@@ -86,7 +86,7 @@ class ReleaseTests(unittest.TestCase):
         native_tools = patch.object(release, "run", side_effect=fixture_tools)
         native_tools.start()
         self.addCleanup(native_tools.stop)
-        self.facts = {**release.inspect_binary(self.binary, self.target), "rustc": "rustc 1.97.1 fixture",
+        self.facts = {**release.inspect_binary(self.binary, self.target), "rustc": "rustc 1.101.0 fixture",
                       "build_environment": {"OPENSSL_STATIC": "1", "MACOSX_DEPLOYMENT_TARGET": "15.0",
                                             "CARGO_BUILD_JOBS": "2", "RUSTC_WRAPPER": ""}}
         if self.target.endswith("apple-darwin"):
@@ -115,10 +115,10 @@ class ReleaseTests(unittest.TestCase):
     def cargo_rows(self, target):
         versions_features = {
             "graphrag-cli": (self.version, []),
-            "graphrag-db": (self.version, ["default", "rocksdb"]),
-            "surrealdb": ("3.2.4", ["kv-mem", "kv-rocksdb"]),
-            "surrealdb-core": ("3.2.4", ["kv-mem", "kv-rocksdb"]),
-            "surrealdb-types": ("3.2.4", ["default"]),
+            "graphrag-db": (self.version, ["default", "persistent"]),
+            "surrealdb": ("4.1.5", ["kv-mem", "kv-surrealkv", "parse"]),
+            "surrealdb-core": ("4.1.5", release.SURREALDB_CORE_FEATURES),
+            "surrealdb-types": ("4.1.5", ["default"]),
         }
         rows = []
         for name, (version, features) in versions_features.items():
@@ -180,11 +180,11 @@ class ReleaseTests(unittest.TestCase):
             rows = deepcopy(original); rows[0]["profile"][field] = value; mutations.append(rows)
         for index in range(len(original) - 1):
             rows = deepcopy(original); rows.pop(index); mutations.append(rows)
-        for index, features in ((0, ["allocator"]), (1, ["allocator", "default", "rocksdb"]),
-                                (2, ["allocator", "kv-mem", "kv-rocksdb"]),
-                                (3, ["allocator", "kv-mem", "kv-rocksdb"])):
+        for index, features in ((0, ["allocator"]), (1, ["allocator", "default", "persistent"]),
+                                (2, ["allocator", "kv-mem", "kv-surrealkv"]),
+                                (3, ["allocator", "kv-mem", "kv-surrealkv"])):
             rows = deepcopy(original); rows[index]["features"] = features; mutations.append(rows)
-        rows = deepcopy(original); rows[2]["package_id"] = rows[2]["package_id"].replace("3.2.4", "3.3.0"); mutations.append(rows)
+        rows = deepcopy(original); rows[2]["package_id"] = rows[2]["package_id"].replace("4.1.5", "4.1.4"); mutations.append(rows)
         rows = deepcopy(original); rows.append({"reason": "compiler-message", "message": {"level": "error"}}); mutations.append(rows)
         for index, rows in enumerate(mutations):
             with self.subTest(index=index), self.assertRaises(release.ReleaseError):
@@ -291,7 +291,7 @@ class ReleaseTests(unittest.TestCase):
         source = SCRIPT.parents[1]
         db = tomllib.loads((source / "crates/db/Cargo.toml").read_text())["features"]
         cli = tomllib.loads((source / "crates/cli/Cargo.toml").read_text()).get("features", {})
-        self.assertEqual(db["default"], ["rocksdb"])
+        self.assertEqual(db["default"], ["persistent"])
         self.assertNotIn("allocator", db)
         self.assertEqual(cli.get("default", []), [])
         self.assertNotIn("allocator", cli)

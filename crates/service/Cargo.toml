@@ -5,8 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 
 [features]
-default = ["rocksdb"]
-rocksdb = ["graphrag-db/rocksdb", "graphrag-application/rocksdb", "graphrag-agents/rocksdb"]
+default = ["persistent"]
+persistent = ["graphrag-db/persistent", "graphrag-application/persistent", "graphrag-agents/persistent"]
 
 [dependencies]
 graphrag-application = { path = "../application", default-features = false }

@@ -264,6 +264,23 @@ class DeployIntegrationTests(unittest.TestCase):
         self.assertLess(self.h.calls.index('rehearsal probe'), self.h.calls.index('launchctl bootout'))
         self.assert_clean()
 
+    def test_upgrade_copy_moves_into_the_deployment_backup(self):
+        self.h.migration_diff = False
+        original, opted_in = self.h.run, []
+
+        def run(name, command, **kwargs):
+            result = original(name, command, **kwargs)
+            if (kwargs.get('extra_env') or {}).get('GRAPHRAG_UPGRADE_STORE') == '1':
+                opted_in.append(name)
+                self.h.db.with_name(self.h.db.name + '.surrealdb-3-backup').mkdir()
+            return result
+
+        with patch.object(self.h, 'run', side_effect=run):
+            self.execute()
+        self.assertEqual(opted_in, ['schema-version'])
+        self.assertTrue((self.h.backup / 'surrealdb-3-backup').is_dir())
+        self.assertFalse(self.h.db.with_name(self.h.db.name + '.surrealdb-3-backup').exists())
+
     def test_unchanged_migration_paths_skip_rehearsal(self):
         self.h.migration_diff = False
         self.execute()

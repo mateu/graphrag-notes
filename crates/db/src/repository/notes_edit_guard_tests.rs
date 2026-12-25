@@ -228,47 +228,24 @@ async fn chat_creation_rolls_back_ownership_notes_and_entities_on_storage_failur
 }
 
 #[tokio::test]
-async fn atomic_create_returns_committed_note_when_a_separate_read_would_fail() {
+async fn atomic_create_returns_committed_note_without_a_separate_read() {
     for guarded in [false, true] {
-        let repo = Repository::new(init_memory().await.unwrap());
+        let mut db = init_memory().await.unwrap();
+        let capture = Arc::new(std::sync::Mutex::new(Vec::new()));
+        db.plan_capture = Some(capture.clone());
+        let repo = Repository::new(db);
         let opening = initial(&repo).await;
-        // CREATE returns schema-normalized values, not merely the input Note.
-        // The permission predicate permits the atomic batch (which binds its
-        // extracted entities) but deliberately fails any separate note read.
-        // This exposes a post-commit SELECT without a repository test hook.
+        // The write returns schema-normalized values, not merely the input Note.
         repo.db
             .query(
-                "DEFINE TABLE OVERWRITE note SCHEMAFULL \
-                 PERMISSIONS FOR create, update FULL FOR select WHERE \
-                    IF $replacement_entities = NONE { THROW 'separate note read unavailable'; } ELSE { true }; \
-                 DEFINE FIELD OVERWRITE title ON note TYPE option<string> \
-                    VALUE IF $value = NONE THEN NONE ELSE string::uppercase($value) END; \
-                 DEFINE TABLE OVERWRITE entity SCHEMAFULL PERMISSIONS FULL; \
-                 DEFINE TABLE OVERWRITE mentions SCHEMAFULL PERMISSIONS FULL; \
-                 CREATE user:atomic_writer; \
-                 DEFINE ACCESS atomic_writer ON DB TYPE RECORD \
-                    SIGNIN (SELECT * FROM user:atomic_writer) DURATION FOR SESSION 1h;",
+                "DEFINE FIELD OVERWRITE title ON note TYPE option<string> \
+                    VALUE IF $value = NONE THEN NONE ELSE string::uppercase($value) END;",
             )
             .await
             .unwrap()
             .check()
             .unwrap();
-        let namespace: Option<String> = repo
-            .db
-            .query("RETURN $session.ns")
-            .await
-            .unwrap()
-            .take(0)
-            .unwrap();
-        repo.db
-            .signin(surrealdb::opt::auth::Record {
-                namespace: namespace.unwrap(),
-                database: "notes".into(),
-                access: "atomic_writer".into(),
-                params: (),
-            })
-            .await
-            .unwrap();
+        capture.lock().unwrap().clear();
 
         let input = Note::new("Committed manual body")
             .with_title("Mixed case title")
@@ -285,7 +262,15 @@ async fn atomic_create_returns_committed_note_when_a_separate_read_would_fail() 
             repo.create_note_and_replace_entities(input, vec![entity("Returned mention")])
                 .await
         }
-        .expect("the committed create must not depend on a separate note read");
+        .unwrap();
+        // The committed batch must be the last statement: a later read could
+        // fail and report a successful write as an error.
+        let calls = std::mem::take(&mut *capture.lock().unwrap());
+        let (last, _) = calls.last().unwrap();
+        assert!(
+            last.contains("COMMIT TRANSACTION"),
+            "read after commit: {last}"
+        );
         assert_eq!(created.content, "Committed manual body");
         assert_eq!(created.title.as_deref(), Some("MIXED CASE TITLE"));
         assert_eq!(
@@ -293,66 +278,35 @@ async fn atomic_create_returns_committed_note_when_a_separate_read_would_fail() 
             Some("Committed manual body")
         );
         assert_eq!(mentions(&repo, &created).await, ["Returned mention"]);
-        let read_error = repo.get_note(&id(&created)).await.unwrap_err();
-        assert!(
-            read_error
-                .to_string()
-                .contains("separate note read unavailable"),
-            "{read_error}"
-        );
-
-        // Restore the anonymous embedded-owner session and verify the returned
-        // row was committed exactly once, including defaults and timestamps.
-        repo.db.invalidate().await.unwrap();
         let persisted = repo.get_note(&id(&created)).await.unwrap().unwrap();
+        assert!(
+            !capture.lock().unwrap().is_empty(),
+            "the capture must observe a separate note read"
+        );
         assert_snapshot(&persisted, &created);
         assert_eq!(all_notes(&repo).await.len(), 2);
     }
 }
 
 #[tokio::test]
-async fn atomic_update_returns_committed_note_when_a_separate_read_would_fail() {
+async fn atomic_update_returns_committed_note_without_a_separate_read() {
     for guarded in [false, true] {
-        let repo = Repository::new(init_memory().await.unwrap());
+        let mut db = init_memory().await.unwrap();
+        let capture = Arc::new(std::sync::Mutex::new(Vec::new()));
+        db.plan_capture = Some(capture.clone());
+        let repo = Repository::new(db);
         let opening = initial(&repo).await;
-        // Legacy updates legitimately read the old note before their write.
-        // Permit that and the bound atomic batch, but deliberately fail reads
-        // of the new body outside that batch. This reproduces a read failure
-        // only after the update has committed, without a test-only hook.
+        // The write returns schema-normalized values, not merely the input Note.
         repo.db
             .query(
-                "DEFINE TABLE OVERWRITE note SCHEMAFULL \
-                 PERMISSIONS FOR create, update FULL FOR select WHERE \
-                    IF $replacement_entities != NONE OR content = 'original editor body' { true } \
-                    ELSE { THROW 'separate updated note read unavailable'; }; \
-                 DEFINE FIELD OVERWRITE title ON note TYPE option<string> \
-                    VALUE IF $value = NONE THEN NONE ELSE string::uppercase($value) END; \
-                 DEFINE TABLE OVERWRITE entity SCHEMAFULL PERMISSIONS FULL; \
-                 DEFINE TABLE OVERWRITE mentions SCHEMAFULL PERMISSIONS FULL; \
-                 CREATE user:atomic_writer; \
-                 DEFINE ACCESS atomic_writer ON DB TYPE RECORD \
-                    SIGNIN (SELECT * FROM user:atomic_writer) DURATION FOR SESSION 1h;",
+                "DEFINE FIELD OVERWRITE title ON note TYPE option<string> \
+                    VALUE IF $value = NONE THEN NONE ELSE string::uppercase($value) END;",
             )
             .await
             .unwrap()
             .check()
             .unwrap();
-        let namespace: Option<String> = repo
-            .db
-            .query("RETURN $session.ns")
-            .await
-            .unwrap()
-            .take(0)
-            .unwrap();
-        repo.db
-            .signin(surrealdb::opt::auth::Record {
-                namespace: namespace.unwrap(),
-                database: "notes".into(),
-                access: "atomic_writer".into(),
-                params: (),
-            })
-            .await
-            .unwrap();
+        capture.lock().unwrap().clear();
 
         let mut input = opening.clone();
         input.content = "Committed updated body".into();
@@ -376,7 +330,15 @@ async fn atomic_update_returns_committed_note_when_a_separate_read_would_fail() 
             )
             .await
         }
-        .expect("the committed update must not depend on a separate note read");
+        .unwrap();
+        // The committed batch must be the last statement: a later read could
+        // fail and report a successful write as an error.
+        let calls = std::mem::take(&mut *capture.lock().unwrap());
+        let (last, _) = calls.last().unwrap();
+        assert!(
+            last.contains("COMMIT TRANSACTION"),
+            "read after commit: {last}"
+        );
         assert_eq!(updated.id, opening.id);
         assert_eq!(updated.content, "Committed updated body");
         assert_eq!(updated.title.as_deref(), Some("MIXED CASE UPDATE"));
@@ -387,16 +349,11 @@ async fn atomic_update_returns_committed_note_when_a_separate_read_would_fail() 
         assert_eq!(updated.tags, ["updated"]);
         assert_eq!(updated.created_at, opening.created_at);
         assert_eq!(mentions(&repo, &updated).await, ["Updated mention"]);
-        let read_error = repo.get_note(&id(&updated)).await.unwrap_err();
-        assert!(
-            read_error
-                .to_string()
-                .contains("separate updated note read unavailable"),
-            "{read_error}"
-        );
-
-        repo.db.invalidate().await.unwrap();
         let persisted = repo.get_note(&id(&updated)).await.unwrap().unwrap();
+        assert!(
+            !capture.lock().unwrap().is_empty(),
+            "the capture must observe a separate note read"
+        );
         assert_snapshot(&persisted, &updated);
         assert_eq!(all_notes(&repo).await.len(), 1);
     }

@@ -49,53 +49,6 @@ impl ToolService {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde::ser::SerializeSeq;
-    use std::cell::Cell;
-
-    struct LargeSequence<'a>(&'a Cell<usize>);
-
-    impl Serialize for LargeSequence<'_> {
-        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            let mut sequence = serializer.serialize_seq(Some(1_000_000))?;
-            for _ in 0..1_000_000 {
-                self.0.set(self.0.get() + 1);
-                sequence.serialize_element(&"x".repeat(1024))?;
-            }
-            sequence.end()
-        }
-    }
-
-    #[test]
-    fn oversized_output_stops_serialization_before_materializing_the_payload() {
-        let visited = Cell::new(0);
-        let result = success(LargeSequence(&visited));
-        assert_eq!(
-            result.structured_content.unwrap()["error"]["code"],
-            "response_too_large"
-        );
-        assert!(
-            visited.get() < 2100,
-            "must stop near 2 MiB rather than serialize all million entries"
-        );
-    }
-
-    #[test]
-    fn response_limit_counts_encoded_escapes_and_accepts_exact_byte_boundary() {
-        assert!(check_encoded_size(&"a".repeat(MAX_RESPONSE_BYTES - 2)).is_ok());
-        assert!(matches!(
-            check_encoded_size(&"a".repeat(MAX_RESPONSE_BYTES - 1)),
-            Err(EncodingFailure::TooLarge)
-        ));
-        assert!(matches!(
-            check_encoded_size(&"\0".repeat(MAX_RESPONSE_BYTES / 6 + 1)),
-            Err(EncodingFailure::TooLarge)
-        ));
-    }
-}
-
 #[derive(Debug, Serialize, JsonSchema)]
 struct RemoteFailure {
     code: String,
@@ -910,5 +863,52 @@ impl ToolService {
             _ => crate::mutations::call(self, request, principal).await,
         };
         Ok(result.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::ser::SerializeSeq;
+    use std::cell::Cell;
+
+    struct LargeSequence<'a>(&'a Cell<usize>);
+
+    impl Serialize for LargeSequence<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let mut sequence = serializer.serialize_seq(Some(1_000_000))?;
+            for _ in 0..1_000_000 {
+                self.0.set(self.0.get() + 1);
+                sequence.serialize_element(&"x".repeat(1024))?;
+            }
+            sequence.end()
+        }
+    }
+
+    #[test]
+    fn oversized_output_stops_serialization_before_materializing_the_payload() {
+        let visited = Cell::new(0);
+        let result = success(LargeSequence(&visited));
+        assert_eq!(
+            result.structured_content.unwrap()["error"]["code"],
+            "response_too_large"
+        );
+        assert!(
+            visited.get() < 2100,
+            "must stop near 2 MiB rather than serialize all million entries"
+        );
+    }
+
+    #[test]
+    fn response_limit_counts_encoded_escapes_and_accepts_exact_byte_boundary() {
+        assert!(check_encoded_size(&"a".repeat(MAX_RESPONSE_BYTES - 2)).is_ok());
+        assert!(matches!(
+            check_encoded_size(&"a".repeat(MAX_RESPONSE_BYTES - 1)),
+            Err(EncodingFailure::TooLarge)
+        ));
+        assert!(matches!(
+            check_encoded_size(&"\0".repeat(MAX_RESPONSE_BYTES / 6 + 1)),
+            Err(EncodingFailure::TooLarge)
+        ));
     }
 }

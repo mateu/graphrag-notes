@@ -1328,7 +1328,7 @@ impl Repository {
             entities.len()
         };
         let deletion = if replace {
-            "DELETE mentions WHERE in = $note_id; "
+            "DELETE (SELECT VALUE id FROM mentions WHERE in = $note_id); "
         } else {
             ""
         };
@@ -1409,7 +1409,7 @@ impl Repository {
                 .check()?;
         } else if let Some(metadata) = metadata {
             self.db
-                .query("UPDATE mentions SET metadata = object::extend($metadata, { aliases: array::slice($metadata.aliases ?? [], 0, 8) }) WHERE in = $note_id AND out = $entity_id")
+                .query("UPDATE (SELECT VALUE id FROM mentions WHERE in = $note_id AND out = $entity_id) SET metadata = object::extend($metadata, { aliases: array::slice($metadata.aliases ?? [], 0, 8) })")
                 .bind(("note_id", note_id.clone()))
                 .bind(("entity_id", entity_id.clone()))
                 .bind(("metadata", metadata))
@@ -1441,7 +1441,7 @@ impl Repository {
             ));
         }
         self.db
-            .query("DELETE mentions WHERE in = $note_id")
+            .query("DELETE (SELECT VALUE id FROM mentions WHERE in = $note_id)")
             .bind(("note_id", note_id.clone()))
             .await?;
 

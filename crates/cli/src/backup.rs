@@ -1,11 +1,13 @@
 //! Portable logical backup creation, verification, and fresh-target restore.
 //!
 //! Archives are a manifest plus a streaming JSONL payload. They intentionally
-//! contain application records, never a copied live RocksDB directory.
+//! contain application records, never a copied live database directory.
 
 use anyhow::{bail, Context, Result};
 use graphrag_core::{PortableBackupManifest, PortableEmbeddingIdentity, PortableRecord};
-use graphrag_db::{init_persistent, migrations, Repository, PORTABLE_TABLES};
+#[cfg(test)]
+use graphrag_db::init_persistent;
+use graphrag_db::{migrations, Repository, PORTABLE_TABLES};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -19,8 +21,7 @@ use std::{
 const MANIFEST_FILE: &str = "manifest.json";
 const RECORDS_FILE: &str = "records.jsonl";
 const EXPORT_PAGE_SIZE: usize = 256;
-/// Upper bound for the staged engine's shutdown before activation. RocksDB's
-/// own post-flush compaction drain is bounded at 30 seconds by default.
+/// Upper bound for the staged engine's shutdown before activation.
 const STAGED_RELEASE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -252,7 +253,7 @@ async fn restore_verified_payload(
 
     let staging = sibling_staging_path(target_db_path, "restore")?;
     let restore_result = async {
-        let db = init_persistent(&staging)
+        let db = graphrag_db::init_staged(&staging)
             .await
             .with_context(|| format!("open fresh staged restore database {}", staging.display()))?;
         let repo = Repository::new(db);
@@ -264,7 +265,7 @@ async fn restore_verified_payload(
         drop(repo);
         // Dropping the client only starts the engine's asynchronous shutdown,
         // which still flushes memtables into the staging directory. Renaming
-        // it before RocksDB has closed lets a same-process reopen of the
+        // it before the engine has closed lets a same-process reopen of the
         // target run a second engine on the same files (the path-keyed lock
         // no longer matches), corrupting SSTs. A fixed 50 ms grace period was
         // not enough on loaded CI runners.
@@ -276,6 +277,9 @@ async fn restore_verified_payload(
                     staging.display()
                 )
             })?;
+        // The load skipped per-commit syncs; make it durable before the rename.
+        graphrag_db::sync_staged_store(&staging)
+            .with_context(|| format!("sync staged restore database {}", staging.display()))?;
         Ok::<_, anyhow::Error>(())
     }
     .await;

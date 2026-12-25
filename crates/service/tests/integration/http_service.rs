@@ -512,10 +512,11 @@ async fn modern_catalog_cache_metadata_is_private_and_preserves_principal_filter
             .rpc(token, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
             .await;
         assert_eq!(legacy["result"]["tools"], catalog["tools"]);
-        // rmcp strips the modern discriminator, retaining additive cache hints.
+        // rmcp strips the modern discriminator and, since 3.12, the cache hints
+        // that legacy protocol versions never defined.
         assert!(legacy["result"].get("resultType").is_none());
-        assert_eq!(legacy["result"]["ttlMs"], 0);
-        assert_eq!(legacy["result"]["cacheScope"], "private");
+        assert!(legacy["result"].get("ttlMs").is_none());
+        assert!(legacy["result"].get("cacheScope").is_none());
     }
     assert_eq!(fixture.application.captures.load(Ordering::SeqCst), 0);
     assert_eq!(fixture.application.searches.load(Ordering::SeqCst), 0);

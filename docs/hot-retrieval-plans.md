@@ -24,15 +24,15 @@ parser. Plan output includes actual execution metrics.
 | Messages exact vector SELECT | `exact_vector_plan_policy_tests` | **EXPLICIT EXCEPTION:** exact KnnTopK over message TableScan; [policy](exact-vector-plan-policy.md) |
 | Conversations lexical SELECT | Indexed hot fixture | `idx_conversation_summary` and `idx_conversation_title` FullTextScans; no TableScan |
 | Conversations exact vector SELECT | `exact_vector_plan_policy_tests` | **EXPLICIT EXCEPTION:** exact KnnTopK over conversation TableScan; [policy](exact-vector-plan-policy.md) |
-| `graph_notes_by_ids` bound record-array SELECT | Indexed hot fixture | SourceExpr with one returned record, no TableScan; primary-key dereference has no named secondary index |
+| `graph_notes_by_ids` bound record-array SELECT | Indexed hot fixture | Values with one returned record, no TableScan; primary-key dereference has no named secondary index |
 | Entity exact lexical candidates: mention_lexeme equality SELECT | `entity_lexeme_and_bound_mention_statements_reject_historical_scans` | Child of RETURN explained independently; `idx_mention_lexeme_lookup` |
 | Entity exact lexical candidates: entity_lexeme equality SELECT | Same fixture | Child of RETURN explained independently; `idx_entity_lexeme_lookup` |
 | Entity contained-phrase candidates: mention_lexeme IN SELECT | Same fixture | Independently explained with actual phrase n-grams; `idx_mention_lexeme_lookup` |
 | Entity contained-phrase candidates: entity_lexeme IN SELECT | Same fixture | Independently explained; `idx_entity_lexeme_lookup` |
 | Entity prefix candidate range SELECT | Same fixture | Actual prefix lower/upper bindings; `idx_entity_lexeme_lookup` |
 | Entity candidate evidence: one mentions equality SELECT per bound entity | Same fixture, each statement independently explained | `idx_mentions_entity_note`; no mentions TableScan |
-| Entity fast-path ranking outer SELECT (all three tiers) | Same fixture | Bound record set / SourceExpr; no TableScan |
-| Entity fast-path ranking inner entity hydration SELECT (all three tiers) | Same fixture, actual inner SQL independently explained | Bound record set / SourceExpr; no TableScan |
+| Entity fast-path ranking outer SELECT (all three tiers) | Same fixture | Bound record set / Values; no TableScan |
+| Entity fast-path ranking inner entity hydration SELECT (all three tiers) | Same fixture, actual inner SQL independently explained | Bound record set / Values; no TableScan |
 | Entity eligibility LET note hydration, source hydration, in-memory filtering | Existing behavior fixtures; plan coverage pending | **INCOMPLETE:** multi-statement LET/RETURN context needs independent bound replay; outer ranking cannot prove it |
 | Entity malformed/compound evidence fallback, >64-word authoritative path | Existing behavior fixtures; plan coverage pending | **INCOMPLETE:** deliberate fallback may scan; cannot infer indexed coverage from normal fast path |
 | Ranked graph seeds: query-owning alias mentions SELECT | Entity/mentions fixture | `idx_mentions_entity_note`; no TableScan |
@@ -56,7 +56,7 @@ controls prevent an always-false guard from passing this demonstration.
 
 RETURN array concatenation does not expose its two lexical SELECT children;
 they are explained separately with their captured parameters. Direct record
-hydration uses SourceExpr rather than a named IndexScan. Blocks can retain only
+hydration uses Values rather than a named IndexScan. Blocks can retain only
 DynamicScan, not a runtime-created IndexScan child; a green direct-bound probe
 cannot establish a nested block's access plan. Existing graph alias tests retain
 that distinction; uncovered fallback paths remain explicitly incomplete here.

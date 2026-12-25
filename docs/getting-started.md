@@ -95,8 +95,8 @@ Build the published candidate's source for development, Intel Macs, or Linux,
 whose native release acceptance remains in #66. If you already have the
 candidate checkout, run setup from that checkout instead of cloning again.
 
-Install [Rust](https://rustup.rs/) 1.97.1 or newer. The repository toolchain pins
-1.97.1. Install these native build prerequisites before running setup:
+Install [Rust](https://rustup.rs/) 1.101.0 or newer. The repository toolchain pins
+1.101.0. Install these native build prerequisites before running setup:
 
 | Platform | Native prerequisites |
 | --- | --- |

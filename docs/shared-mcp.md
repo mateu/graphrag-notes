@@ -69,7 +69,7 @@ Binding directly to a non-loopback interface requires both
 operator assertion that an encrypted private network or proxy protects traffic;
 it does not create TLS. Prefer the loopback tunnel/proxy deployment above.
 
-The process exclusively owns RocksDB. While it runs, use `--server` for local
+The process exclusively owns the database. While it runs, use `--server` for local
 access too; another embedded CLI cannot open the same database. Ctrl-C or SIGTERM stops
 accepting requests and waits for accepted captures to finish. Host backup,
 restore and schema maintenance require stopping the service first; use the

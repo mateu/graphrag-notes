@@ -50,8 +50,8 @@ fn keyword_recovery_eligible(error: &anyhow::Error) -> bool {
     error.downcast_ref::<ServerSearchRecovery>().is_some()
 }
 
-fn endpoint(value: &str) -> Result<reqwest_mcp::Url> {
-    let mut url = reqwest_mcp::Url::parse(value).context("invalid --server URL")?;
+fn endpoint(value: &str) -> Result<reqwest::Url> {
+    let mut url = reqwest::Url::parse(value).context("invalid --server URL")?;
     if !url.username().is_empty()
         || url.password().is_some()
         || url.query().is_some()
@@ -351,12 +351,12 @@ pub(super) async fn call_tool(
     {
         anyhow::bail!("remote credential is invalid");
     }
-    let http = reqwest_mcp::Client::builder()
+    let http = reqwest::Client::builder()
         // Project dotenv/ambient proxy settings must never redirect a bearer
         // request. Private MCP uses its explicit HTTPS endpoint or local tunnel.
         .no_proxy()
         .timeout(std::time::Duration::from_secs(300))
-        .redirect(reqwest_mcp::redirect::Policy::none())
+        .redirect(reqwest::redirect::Policy::none())
         .build()?;
     let transport = StreamableHttpClientTransport::with_client(
         http,

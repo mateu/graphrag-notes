@@ -132,7 +132,7 @@ until a separate preview and confirmation prune their generated records.
 │  └─────────────┘  └─────────────┘  └─────────────┘             │
 │                                                                 │
 │  ┌─────────────────────────────────────────────────────────┐   │
-│  │              SurrealDB (Embedded RocksDB)                │   │
+│  │              SurrealDB (Embedded SurrealKV)              │   │
 │  │         Graph + Vector + Full-Text in one DB             │   │
 │  └─────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────┘
@@ -370,7 +370,7 @@ graphrag jobs cancel processing_job:example
 
 Jobs persist aggregate counts, checkpoint, timestamps, the selected item set,
 and last error. For an actively running persistent job, press `Ctrl-C` in the
-same `graphrag` process: RocksDB intentionally prevents a second CLI process
+same `graphrag` process: the embedded database intentionally prevents a second CLI process
 from opening that database concurrently. The in-process cancellation request
 takes effect between atomic item updates. `jobs cancel` remains useful for a
 stale/runnable job once the owning process has exited. The current item is
