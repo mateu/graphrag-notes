@@ -117,7 +117,7 @@ pub(super) fn replacement_mentions_transaction(note_variable: &str) -> String {
             IF array::len((SELECT VALUE id FROM mentions WHERE in = {note_variable} AND out = $entity_id LIMIT 1)) = 0 {{ \
                 CREATE mentions SET in = {note_variable}, out = $entity_id, metadata = $current_evidence; \
             }} ELSE {{ \
-                UPDATE mentions SET metadata = $current_evidence WHERE in = {note_variable} AND out = $entity_id; \
+                UPDATE (SELECT VALUE id FROM mentions WHERE in = {note_variable} AND out = $entity_id) SET metadata = $current_evidence; \
             }}; \
          }}; "
     )
@@ -612,7 +612,7 @@ impl Repository {
                     source_id = IF $source_id = NONE THEN source_id ELSE $source_id END, \
                     source_generation = IF $source_generation = NONE THEN source_generation ELSE $source_generation END, \
                     created_at = <datetime>$created_at, updated_at = <datetime>$updated_at RETURN AFTER; \
-                 DELETE mentions WHERE in = $id; \
+                 DELETE (SELECT VALUE id FROM mentions WHERE in = $id); \
                  {replacement_mentions}\
                  COMMIT TRANSACTION;"
             ))

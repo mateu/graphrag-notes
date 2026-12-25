@@ -909,7 +909,7 @@ impl Repository {
                 let count = item.entities.as_ref().ok_or_else(conflict)?.len();
                 effects.push_str(&format!("LET $owned_mentions = (SELECT * FROM mentions WHERE in = $notes[{index}].id); IF array::len($owned_mentions) != {count} {{ THROW '{FENCE}'; }}; FOR $mention IN $owned_mentions {{ LET $expected_entity = array::filter($entity_batches[{index}], |$entity| $entity.identity_key = $mention.out.identity_key)[0]; IF $expected_entity = NONE OR $mention.metadata != object::extend($expected_entity.metadata, {{ aliases: array::slice($expected_entity.metadata.aliases ?? [], 0, 8) }}) {{ THROW '{FENCE}'; }}; }}; "));
             }
-            effects.push_str("DELETE mentions WHERE in IN $note_ids; ");
+            effects.push_str("DELETE (SELECT VALUE id FROM mentions WHERE in IN $note_ids); ");
         }
         let mut metadata = source.metadata.clone();
         metadata["remote_upload"] = staged

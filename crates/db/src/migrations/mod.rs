@@ -32,6 +32,7 @@ mod v025_mention_lexeme_evidence;
 mod v026_provenance_endpoint_indexes;
 mod v027_accepted_edge_frontier;
 mod v028_relation_evidence_assessment;
+mod v029_correlated_lookup_indexes;
 
 use crate::{DbConnection, DbError, Result};
 use graphrag_core::record_id_to_string;
@@ -44,7 +45,7 @@ use surrealdb_types::SurrealValue;
 use tokio::sync::Mutex;
 use tracing::info;
 
-pub const LATEST_SCHEMA_VERSION: u32 = 28;
+pub const LATEST_SCHEMA_VERSION: u32 = 29;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppliedMigration {
@@ -88,6 +89,7 @@ const MIGRATIONS: &[Migration] = &[
     v026_provenance_endpoint_indexes::MIGRATION,
     v027_accepted_edge_frontier::MIGRATION,
     v028_relation_evidence_assessment::MIGRATION,
+    v029_correlated_lookup_indexes::MIGRATION,
 ];
 
 // This table must exist before the first migration can be inspected. It is
@@ -647,6 +649,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn v029_function_and_block_lookups_never_scan_lexemes_or_mentions() {
+        let db = crate::init_memory().await.unwrap();
+        db.query(
+            "CREATE entity:e SET name='Atlas', canonical_name='atlas', identity_key='atlas', entity_type='project', metadata={}, created_at=time::now(); \
+             CREATE note:n SET content='fictional'; \
+             CREATE mentions:m SET in=note:n, out=entity:e, metadata={ aliases: ['Alpha'] };",
+        )
+        .await
+        .unwrap()
+        .check()
+        .unwrap();
+        // The function bodies use these shapes: a value bound inside a block.
+        for (table, field, value) in [
+            ("mention_lexeme", "mention_identity", "'mentions:m'"),
+            ("mention_lexeme", "entity", "entity:e"),
+            ("entity_lexeme", "entity_identity", "'entity:e'"),
+            ("mentions", "out", "entity:e"),
+            ("mentions", "in", "note:n"),
+        ] {
+            let plan: Vec<serde_json::Value> = db
+                .query(format!("{{ LET $bound = {value}; (SELECT VALUE id FROM {table} WHERE {field} = $bound EXPLAIN FULL) }}"))
+                .await
+                .unwrap()
+                .take(0)
+                .unwrap();
+            let plan = serde_json::to_string(&plan).unwrap();
+            // `access` marks a bounded lookup rather than an ordered walk.
+            assert!(
+                plan.contains("IndexScan") && plan.contains("\"access\""),
+                "{table}.{field}: {plan}"
+            );
+            assert!(!plan.contains("TableScan"), "{table}.{field}: {plan}");
+        }
+        let lexemes = |db: DbConnection| async move {
+            let rows: Vec<String> = db
+                .query("SELECT VALUE lexeme FROM mention_lexeme ORDER BY lexeme")
+                .await
+                .unwrap()
+                .take(0)
+                .unwrap();
+            rows
+        };
+        assert_eq!(lexemes(db.clone()).await, ["alpha", "atlas"]);
+        db.query("UPDATE mentions:m SET metadata = { aliases: ['Beta'] }")
+            .await
+            .unwrap()
+            .check()
+            .unwrap();
+        assert_eq!(lexemes(db.clone()).await, ["atlas", "beta"]);
+        db.query("DELETE mentions:m")
+            .await
+            .unwrap()
+            .check()
+            .unwrap();
+        assert!(lexemes(db).await.is_empty());
+    }
+
+    #[tokio::test]
     async fn v028_adds_optional_relation_evidence_without_rewriting_legacy_graph_rows() {
         let db = raw_memory_db().await;
         apply_migrations(&db, &MIGRATIONS[..27]).await.unwrap();
@@ -681,7 +741,7 @@ mod tests {
         for _ in 0..2 {
             apply_all(&db).await.unwrap();
         }
-        assert_eq!(current_version(&db).await.unwrap(), 28);
+        assert_eq!(current_version(&db).await.unwrap(), LATEST_SCHEMA_VERSION);
         let after = snapshot(db.clone()).await;
         assert_eq!(after, before, "the migration must not rewrite legacy rows");
         assert!(after.iter().all(|row| row

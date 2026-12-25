@@ -38,3 +38,10 @@ backup made by the old build into a new path: `graphrag backup restore`.
   builds leave syncing to the OS and can lose recent writes on power loss.
 - **Vectors:** exact search ignores stored vectors that are empty or contain NaN,
   and rejects such query vectors.
+- **Lookups inside functions, events and blocks:** SurrealDB 4 uses an index for
+  a value bound inside a block only if the index covers that one field, and never
+  for `DELETE ... WHERE` or `UPDATE ... WHERE`. Migration v029 adds single-field
+  indexes. In new SurrealQL, write `DELETE (SELECT VALUE id FROM t WHERE f = $x)`
+  and check with `EXPLAIN FULL`: a `TableScan` there reads the table on every call.
+- **Portable restore is slower:** a 270,000-record archive takes about 10 minutes,
+  up from 3. Converting a database in place takes seconds.

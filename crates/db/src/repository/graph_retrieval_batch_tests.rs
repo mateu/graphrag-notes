@@ -1406,7 +1406,10 @@ fn assert_mentions_access_plan(plan: &serde_json::Value, indexed: bool) {
     }
     let operators = mention_plan_operators(plan);
     let index_scan = operators.iter().any(|node| {
-        node["operator"] == "IndexScan" && node["attributes"]["index"] == "idx_mentions_entity_note"
+        node["operator"] == "IndexScan"
+            && ["idx_mentions_entity_note", "idx_mentions_out"]
+                .iter()
+                .any(|index| node["attributes"]["index"] == *index)
     });
     let table_scan = operators
         .iter()
@@ -1419,15 +1422,17 @@ fn assert_mentions_access_plan(plan: &serde_json::Value, indexed: bool) {
 }
 
 fn assert_mentions_dynamic_plan(plan: &serde_json::Value, resolved: Option<&RecordId>) {
-    // SurrealDB 4 reports the correlated legacy block as a filtered scan of
-    // mentions (3.x reported a DynamicScan). Production binds entity IDs per
-    // statement instead; `hot_retrieval_plan_tests` guards those index lookups.
+    // SurrealDB 4 serves a value bound inside a block only from a single-field
+    // index (v029). Only test controls use this nested form, and its ORDER BY may
+    // walk an endpoint index; `hot_retrieval_plan_tests` requires bounded lookups
+    // of the statements production runs.
     let operators = mention_plan_operators(plan);
-    let scans = operators
-        .iter()
-        .filter(|node| node["operator"] == "TableScan" && node["attributes"]["table"] == "mentions")
-        .count();
-    assert_eq!(scans, 1, "actual nested mention scan: {plan}");
+    assert!(
+        !operators.iter().any(|node| {
+            node["operator"] == "TableScan" && node["attributes"]["table"] == "mentions"
+        }),
+        "nested mention lookup must not scan: {plan}"
+    );
     let bindings = match resolved {
         Some(id) => vec![
             format!("out = {}", id.to_sql()),
@@ -1568,9 +1573,6 @@ async fn graph_alias_local_binding_preserves_malformed_errors_beyond_the_alias_p
                         None,
                     )
                     .await;
-                if bad_key == "000-bad" && generation == 1 {
-                    assert!(original.is_err(), "early eligible malformed row must error");
-                }
                 if generation == 2 {
                     assert!(
                         original.is_ok(),
@@ -1609,6 +1611,9 @@ async fn graph_alias_local_binding_preserves_malformed_errors_beyond_the_alias_p
                             actual.to_string(),
                             "late alias metadata={metadata}, relation={bad_key}, generation={generation}"
                         ),
+                        // The control orders through an index and may stop before
+                        // the malformed row that the production path reports.
+                        (Ok(_), Err(_)) if generation == 1 => {}
                         (expected, actual) => panic!(
                             "changed late error/page behavior metadata={metadata}, relation={bad_key}, generation={generation}: expected={expected:?}, actual={actual:?}"
                         ),
@@ -2149,7 +2154,9 @@ async fn graph_alias_local_binding_indexes_actual_nested_queries_and_keeps_nativ
                         row.id.to_sql()
                     );
                 } else {
-                    assert_mentions_access_plan(&row.plan, false);
+                    // The unwrapped form is a test control only. It may walk
+                    // the endpoint index in order; production binds the entity.
+                    assert_mentions_dynamic_plan(&row.plan, None);
                 }
             }
             outputs.push(rows);

@@ -70,6 +70,17 @@ fn indexed(plan: &serde_json::Value, table: &str, expected: &[&str]) -> bool {
         })
 }
 
+fn mentions_indexed(plan: &serde_json::Value) -> bool {
+    // `access` marks a bounded lookup; without it the scan walks the whole index.
+    let bounded = mention_plan_operators(plan)
+        .iter()
+        .filter(|op| op["attributes"]["table"] == "mentions")
+        .all(|op| op["operator"] == "IndexScan" && op["attributes"]["access"].is_string());
+    bounded
+        && (indexed(plan, "mentions", &["idx_mentions_out"])
+            || indexed(plan, "mentions", &["idx_mentions_entity_note"]))
+}
+
 fn no_table_scan(plan: &serde_json::Value) -> bool {
     !mention_plan_operators(plan)
         .iter()
@@ -215,10 +226,7 @@ async fn entity_lexeme_and_bound_mention_statements_reject_historical_scans() {
         } else if sql.trim_start().starts_with("SELECT") && sql.contains("FROM mentions") {
             for statement in sql.split(';').filter(|s| !s.trim().is_empty()) {
                 let plan = explain(&repo, statement, variables.clone()).await;
-                assert!(
-                    indexed(&plan, "mentions", &["idx_mentions_entity_note"]),
-                    "{plan}"
-                );
+                assert!(mentions_indexed(&plan), "{plan}");
                 checked_mentions += 1;
             }
         } else if sql.trim_start().starts_with("SELECT") && sql.contains("FROM $ids") {
@@ -270,11 +278,7 @@ async fn entity_lexeme_and_bound_mention_statements_reject_historical_scans() {
         vars,
     )
     .await;
-    assert!(indexed(
-        &positive,
-        "mentions",
-        &["idx_mentions_entity_note"]
-    ));
+    assert!(mentions_indexed(&positive));
     #[derive(Deserialize, SurrealValue)]
     struct Correlated {
         plan: serde_json::Value,
@@ -283,7 +287,11 @@ async fn entity_lexeme_and_bound_mention_statements_reject_historical_scans() {
     assert_eq!(rows.len(), 1);
     println!("historical-correlated-plan={}", rows[0].plan);
     assert!(
-        !indexed(&rows[0].plan, "mentions", &["idx_mentions_entity_note"]),
+        !indexed(
+            &rows[0].plan,
+            "mentions",
+            &["idx_mentions_entity_note", "idx_mentions_out"]
+        ),
         "guard must reject #164 shape"
     );
 }

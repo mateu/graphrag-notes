@@ -526,13 +526,39 @@ pub async fn init_persistent(path: impl AsRef<Path>) -> Result<DbConnection> {
     Ok(db)
 }
 
+/// Initialize a private staging store without syncing every commit.
+///
+/// Only for bulk loads that are discarded on failure. Once the engine has
+/// released the store, call [`sync_staged_store`] before activating it.
+#[cfg(feature = "persistent")]
+pub async fn init_staged(path: impl AsRef<Path>) -> Result<DbConnection> {
+    let db = connect_with_sync(path.as_ref(), SyncMode::Never).await?;
+    setup_database(&db).await?;
+    Ok(db)
+}
+
+/// Flush every file and directory of a closed staging store to disk.
+#[cfg(feature = "persistent")]
+pub fn sync_staged_store(path: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            sync_staged_store(&entry.path())?;
+        } else {
+            std::fs::File::open(entry.path())?.sync_all()?;
+        }
+    }
+    #[cfg(unix)]
+    std::fs::File::open(path)?.sync_all()?;
+    Ok(())
+}
+
 /// Open an existing persistent database without applying application
 /// migrations.  Operational diagnostics use this so inspection cannot mutate
 /// a user's schema or data.  Opening an absent path is intentionally left to
 /// callers: `graphrag doctor` reports that state without creating a store.
 #[cfg(feature = "persistent")]
 pub async fn connect_persistent(path: impl AsRef<Path>) -> Result<DbConnection> {
-    let path = path.as_ref();
     // Release builds keep SurrealKV's default of syncing every commit. Debug
     // builds leave flushing to the OS: committed data still survives a process
     // crash, and tests avoid ~100 full disk syncs for every fresh store.
@@ -541,6 +567,11 @@ pub async fn connect_persistent(path: impl AsRef<Path>) -> Result<DbConnection> 
     } else {
         SyncMode::Every
     };
+    connect_with_sync(path.as_ref(), sync).await
+}
+
+#[cfg(feature = "persistent")]
+async fn connect_with_sync(path: &Path, sync: SyncMode) -> Result<DbConnection> {
     let upgrade = std::env::var(UPGRADE_STORE_ENV).is_ok_and(|value| value == "1");
     if upgrade && upgrade::is_legacy_store(path) {
         upgrade::back_up_legacy_store(path)?;

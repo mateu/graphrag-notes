@@ -91,9 +91,9 @@ class Deploy:
         # Auth is only inherited by read probes, never by builds/local DB commands.
         self.token = self.env.pop('GRAPHRAG_TOKEN', '')
 
-    def run(self, name, command, *, timeout=600, auth=False, cwd=None):
+    def run(self, name, command, *, timeout=600, auth=False, cwd=None, extra_env=None):
         started = time.monotonic()
-        env = dict(self.env)
+        env = {**self.env, **(extra_env or {})}
         if auth:
             env['GRAPHRAG_TOKEN'] = self.token
         try:
@@ -132,8 +132,9 @@ class Deploy:
                                             '--include-embeddings', '--format', 'json'))
         return self.verify(binary, target)
 
-    def schema(self, binary, db, expected):
-        raw = self.run('schema-version', self.local(binary, db, 'schema-version'))
+    def schema(self, binary, db, expected, *, extra_env=None):
+        raw = self.run('schema-version', self.local(binary, db, 'schema-version'),
+                       extra_env=extra_env)
         match = re.search(r'Schema version: (\d+) \(latest supported: (\d+)\)', raw)
         require(match and int(match[1]) == int(match[2]) == expected,
                 'schema does not equal expected target')
@@ -271,7 +272,8 @@ class Deploy:
             isolated = Path(directory)
             db = isolated / 'database'
             self.run('rehearsal restore', self.local(self.candidate, db, 'backup', 'restore',
-                                                   self.seed, '--db-path', db))
+                                                   self.seed, '--db-path', db),
+                     timeout=3600)
             self.schema(self.candidate, db, self.expected)
             summary = self.archive(self.candidate, db, isolated / 'portable')
             require(summary['record_counts'] == self.seed_summary['record_counts'],
@@ -337,7 +339,10 @@ class Deploy:
         self.installed = True
         # Mark BEFORE attempting anything that can open/migrate the live database.
         self.opened = True
-        self.schema(self.binary, self.db, self.expected)
+        # Converts a SurrealDB 3 store on this first open; a no-op for any other.
+        self.schema(self.binary, self.db, self.expected,
+                    extra_env={'GRAPHRAG_UPGRADE_STORE': '1'})
+        self.collect_upgrade_copy()
         after = self.archive(self.binary, self.db, self.backup / 'post-migration-portable')
         require(after['record_counts'] == self.before['record_counts'], 'live record counts changed')
         # Old PID was joined in stop(); exclude all of its shutdown ERRORs.
@@ -367,6 +372,13 @@ class Deploy:
         (self.backup / 'REPORT.md').write_text('# fam deployment\n\n```json\n' +
                                               json.dumps(record, indent=2) + '\n```\n')
 
+    def collect_upgrade_copy(self):
+        # The binary keeps its own copy beside the database and refuses to
+        # overwrite it, so a leftover would block a retried deployment.
+        copy = self.db.with_name(self.db.name + '.surrealdb-3-backup')
+        if copy.exists():
+            copy.rename(self.backup / 'surrealdb-3-backup')
+
     def rollback(self):
         if self.candidate_started:
             self.stop()  # if owner cannot be proven dead, NEVER touch the DB
@@ -377,6 +389,7 @@ class Deploy:
             restored = self.archive(self.old, fresh, self.backup / 'rollback-portable')
             require(restored['record_counts'] == self.before['record_counts'],
                     'rollback restored counts mismatch')
+            self.collect_upgrade_copy()
             self.db.rename(self.backup / 'failed-database')
             fresh.rename(self.db)
         self.install(self.old)

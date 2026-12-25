@@ -5,7 +5,9 @@
 
 use anyhow::{bail, Context, Result};
 use graphrag_core::{PortableBackupManifest, PortableEmbeddingIdentity, PortableRecord};
-use graphrag_db::{init_persistent, migrations, Repository, PORTABLE_TABLES};
+#[cfg(test)]
+use graphrag_db::init_persistent;
+use graphrag_db::{migrations, Repository, PORTABLE_TABLES};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -251,7 +253,7 @@ async fn restore_verified_payload(
 
     let staging = sibling_staging_path(target_db_path, "restore")?;
     let restore_result = async {
-        let db = init_persistent(&staging)
+        let db = graphrag_db::init_staged(&staging)
             .await
             .with_context(|| format!("open fresh staged restore database {}", staging.display()))?;
         let repo = Repository::new(db);
@@ -275,6 +277,9 @@ async fn restore_verified_payload(
                     staging.display()
                 )
             })?;
+        // The load skipped per-commit syncs; make it durable before the rename.
+        graphrag_db::sync_staged_store(&staging)
+            .with_context(|| format!("sync staged restore database {}", staging.display()))?;
         Ok::<_, anyhow::Error>(())
     }
     .await;
