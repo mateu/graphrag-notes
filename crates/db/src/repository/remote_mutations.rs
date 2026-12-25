@@ -573,13 +573,13 @@ fn source_retirement_sql() -> &'static str {
             resulting_edge_id=NONE,updated_at=time::now()
             WHERE status IN ['pending','accepting','accepted']
             AND (in=$owned_note OR out=$owned_note);
-        DELETE supports WHERE in=$owned_note OR out=$owned_note;
-        DELETE contradicts WHERE in=$owned_note OR out=$owned_note;
-        DELETE derived_from WHERE in=$owned_note OR out=$owned_note;
-        DELETE related_to WHERE in=$owned_note OR out=$owned_note;
+        DELETE (SELECT VALUE id FROM supports WHERE in=$owned_note OR out=$owned_note);
+        DELETE (SELECT VALUE id FROM contradicts WHERE in=$owned_note OR out=$owned_note);
+        DELETE (SELECT VALUE id FROM derived_from WHERE in=$owned_note OR out=$owned_note);
+        DELETE (SELECT VALUE id FROM related_to WHERE in=$owned_note OR out=$owned_note);
         DELETE (SELECT VALUE id FROM mentions WHERE in=$owned_note);
-        DELETE note_from_message WHERE in=$owned_note;
-        DELETE note_from_conversation WHERE in=$owned_note;
+        DELETE (SELECT VALUE id FROM note_from_message WHERE in=$owned_note);
+        DELETE (SELECT VALUE id FROM note_from_conversation WHERE in=$owned_note);
         DELETE $owned_note;
     };
     IF array::len((SELECT VALUE id FROM note WHERE source_id=$target LIMIT 1)) = 0 {

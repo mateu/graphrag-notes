@@ -3,8 +3,8 @@ use super::Migration;
 /// Keep lookups inside functions, events and blocks indexed on SurrealDB 4.
 ///
 /// SurrealDB 4 reads a value bound inside a block through an index only when
-/// that index covers the compared field alone, and never for `DELETE ... WHERE`
-/// or `UPDATE ... WHERE`. The composite indexes from earlier versions therefore
+/// that index covers the compared field alone, and there never for
+/// `DELETE ... WHERE` or `UPDATE ... WHERE`. The composite indexes from earlier versions therefore
 /// left every mention write scanning the lexeme tables. Add single-field
 /// indexes and select the affected record IDs first.
 pub(super) const MIGRATION: Migration = Migration {

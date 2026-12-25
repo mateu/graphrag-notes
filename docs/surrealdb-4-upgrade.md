@@ -20,6 +20,8 @@ The original is copied to `<database>.surrealdb-3-backup` first, and the
 conversion refuses to start if that directory already exists. You need free
 space for about three copies: the backup, SurrealDB's own `_rocksdb_backup/`
 inside the database, and the converted files. Delete both backups when happy.
+If a conversion is interrupted, run the same command again: it resumes and keeps
+the original backup.
 
 **To go back:** move the converted directory away, rename the
 `.surrealdb-3-backup` directory to the original name, and run the old build.
@@ -39,8 +41,9 @@ backup made by the old build into a new path: `graphrag backup restore`.
 - **Vectors:** exact search ignores stored vectors that are empty or contain NaN,
   and rejects such query vectors.
 - **Lookups inside functions, events and blocks:** SurrealDB 4 uses an index for
-  a value bound inside a block only if the index covers that one field, and never
-  for `DELETE ... WHERE` or `UPDATE ... WHERE`. Migration v029 adds single-field
+  a value bound inside a block only if the index covers that one field, and there
+  never for `DELETE ... WHERE` or `UPDATE ... WHERE`. Literals and query parameters
+  are not affected. Migration v029 adds single-field
   indexes. In new SurrealQL, write `DELETE (SELECT VALUE id FROM t WHERE f = $x)`
   and check with `EXPLAIN FULL`: a `TableScan` there reads the table on every call.
 - **Portable restore is slower:** a 270,000-record archive takes about 10 minutes,

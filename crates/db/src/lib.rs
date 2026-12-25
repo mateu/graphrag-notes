@@ -582,9 +582,11 @@ async fn connect_with_sync(path: &Path, sync: SyncMode) -> Result<DbConnection> 
         .await
         .map_err(|error| {
             let message = error.to_string().to_ascii_lowercase();
-            if message.contains("already locked by another") {
+            if message.contains("already locked by another")
+                || message.contains("in use by another process")
+            {
                 DbError::DatabaseBusy(path.display().to_string())
-            } else if message.contains("written by surrealdb 3.x") {
+            } else if message.contains("surreal_experimental_upgrade_from_3x") {
                 DbError::LegacyStore(path.display().to_string())
             } else {
                 DbError::Surreal(error)

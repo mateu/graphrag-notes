@@ -245,8 +245,9 @@ class Deploy:
         self.seed_summary = self.verify(self.binary, self.seed)
         used = sum(p.stat().st_size for p in self.db.rglob('*') if p.is_file())
         portable = sum(p.stat().st_size for p in self.seed.rglob('*') if p.is_file())
-        # Cold copy, logical archives, fresh rollback DB, rehearsal and build headroom.
-        require(shutil.disk_usage(self.root).free >= 4 * used + 3 * portable + 2 * 1024**3,
+        # Cold copy, one-time upgrade copy and converted files, logical archives,
+        # fresh rollback DB, rehearsal and build headroom.
+        require(shutil.disk_usage(self.root).free >= 6 * used + 3 * portable + 2 * 1024**3,
                 'insufficient disk for cold copy, portable backup, rehearsal and recovery')
         require(self.a.rehearsal_port != self.a.port and self.a.rehearsal_port != 31057,
                 'rehearsal must use a non-live port')

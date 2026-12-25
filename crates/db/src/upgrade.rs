@@ -4,9 +4,16 @@ use std::path::{Path, PathBuf};
 
 use crate::{DbError, Result};
 
-/// Whether `path` holds an unconverted RocksDB store.
+/// Left by SurrealKV while it converts a store, and removed when it finishes.
+const MIGRATION_MARKER: &str = "MIGRATING_ROCKSDB";
+
+/// Whether `path` holds a RocksDB store whose conversion has not started.
+///
+/// An interrupted conversion is excluded: its files are partly moved, so a copy
+/// would be useless and could displace the good backup. SurrealKV resumes it.
 pub(crate) fn is_legacy_store(path: &Path) -> bool {
-    path.join("CURRENT").is_file()
+    !path.join(MIGRATION_MARKER).exists()
+        && path.join("CURRENT").is_file()
         && std::fs::read_dir(path).is_ok_and(|entries| {
             entries
                 .flatten()
@@ -15,7 +22,7 @@ pub(crate) fn is_legacy_store(path: &Path) -> bool {
 }
 
 /// Copy the store to `<path>.surrealdb-3-backup`. An existing backup is never
-/// overwritten: it may be the only good copy after an interrupted conversion.
+/// overwritten: it may be the only good copy.
 pub(crate) fn back_up_legacy_store(path: &Path) -> Result<PathBuf> {
     let failed = |error: std::io::Error| {
         DbError::Connection(format!(
@@ -24,6 +31,15 @@ pub(crate) fn back_up_legacy_store(path: &Path) -> Result<PathBuf> {
         ))
     };
     let source = std::fs::canonicalize(path).map_err(failed)?;
+    // Keep a running older build, or a second upgrade, out while copying. This
+    // POSIX lock is lost as soon as this process closes any descriptor of LOCK,
+    // so the copy below must skip that file. RocksDB recreates it.
+    let _lock = surrealkv_compat_rocksdb::lock_directory(&source).map_err(|error| match error {
+        surrealkv_compat_rocksdb::Error::InUse(_) => {
+            DbError::DatabaseBusy(path.display().to_string())
+        }
+        error => DbError::Connection(format!("lock {} before upgrade: {error}", path.display())),
+    })?;
     let with_suffix = |suffix: &str| {
         let mut name = source.clone().into_os_string();
         name.push(suffix);
@@ -48,10 +64,11 @@ pub(crate) fn back_up_legacy_store(path: &Path) -> Result<PathBuf> {
     // A RocksDB store is one flat directory of regular files.
     for entry in std::fs::read_dir(&source).map_err(failed)? {
         let entry = entry.map_err(failed)?;
-        if entry.file_type().map_err(failed)?.is_file() {
+        if entry.file_name() != "LOCK" && entry.file_type().map_err(failed)?.is_file() {
             std::fs::copy(entry.path(), partial.join(entry.file_name())).map_err(failed)?;
         }
     }
+    crate::sync_staged_store(&partial).map_err(failed)?;
     std::fs::rename(&partial, &backup).map_err(failed)?;
     Ok(backup)
 }
@@ -76,7 +93,12 @@ mod tests {
             std::fs::read(backup.join("MANIFEST-000001")).unwrap(),
             b"fixture"
         );
+        assert!(!backup.join("LOCK").exists());
         assert!(back_up_legacy_store(&store).is_err());
+
+        // An interrupted conversion resumes without touching the good backup.
+        std::fs::write(store.join(MIGRATION_MARKER), b"").unwrap();
+        assert!(!is_legacy_store(&store));
     }
 
     #[tokio::test]
